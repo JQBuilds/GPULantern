@@ -1,0 +1,31 @@
+.DS_Store
+.build/
+/dist
+/Packages
+DerivedData/
+xcuserdata/
+*.xcworkspace/xcuserdata/
+*.xcodeproj/xcuserdata/
+.swiftpm/
+
+# Local env / credentials
+.netrc
+.env
+.env.*
+*.local
+*.local.md
+*.p12
+*.mobileprovision
+*.keychain-db
+sparkle-private-key.txt
+sparkle-*.key
+*.appcast-signing-key
+
+# Editor / temp files
+*.swp
+*.swo
+*.orig
+
+# Python helper scripts
+__pycache__/
+*.pyc
