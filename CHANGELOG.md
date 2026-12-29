@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0 - 2026-12-29
+
+- Added in-app updates for GPU Lantern: automatic or manual checks against official GitHub Releases, an update prompt when a newer version is available, in-app download with progress, SHA-256 verification against `SHA256SUMS.txt`, bundle validation, installation with automatic relaunch, and clear failure prompts with retry or manual-download guidance.
+- Added `scripts/release.sh` to bump the version, package the arm64 DMG/ZIP, tag the release, and publish the GitHub Release with `gh`.
+- Stabilized the Liquid Glass and frosted glass panel surface with an adaptive scrim so text contrast and legibility stay consistent over bright windows and wallpapers.
+
 ## 0.9.1 - 2026-11-26
 
 - Added Simplified Chinese. Choose it in **Settings → General → Language**, or keep **System** to follow your macOS preferred languages.

@@ -224,7 +224,8 @@ enum GPULanternGitHubReleaseParser {
 }
 
 /// Evaluates whether the running bundle is Developer ID signed.
-/// Unsigned / ad-hoc preview builds strictly disable automatic in-place replacement.
+/// Informational only: in-app updates also support ad-hoc preview builds after
+/// SHA-256 checksum and bundle validation.
 enum GPULanternCodeSignatureTrust: Sendable, Equatable {
     case developerIDSigned(teamID: String)
     case manualGitHubDownloadOnly(reason: String)
@@ -280,7 +281,20 @@ enum AppUpdaterState: Equatable, Sendable {
     case noReleasesPublished
     case noInstallableBinary(tagName: String)
     case updateAvailable(GPULanternReleaseInfo)
+    case downloading(GPULanternReleaseInfo, progress: Double?)
+    case verifying(GPULanternReleaseInfo)
+    case installing(GPULanternReleaseInfo)
+    case updateFailed(GPULanternUpdateFailure)
     case failed(String)
+
+    var isUpdateInProgress: Bool {
+        switch self {
+        case .downloading, .verifying, .installing:
+            return true
+        default:
+            return false
+        }
+    }
 
     func summary(in language: AppInterfaceLanguage) -> String {
         switch self {
@@ -300,41 +314,74 @@ enum AppUpdaterState: Equatable, Sendable {
             )
         case .updateAvailable(let release):
             return language.text(
-                "Update available: \(release.tagName) (manual GitHub download)",
-                "새 버전 있음: \(release.tagName) (GitHub에서 수동 다운로드)",
-                "发现新版本：\(release.tagName)（请前往 GitHub 手动下载）"
+                "Update available: \(release.tagName)",
+                "새 버전 있음: \(release.tagName)",
+                "发现新版本：\(release.tagName)"
             )
+        case .downloading(let release, let progress):
+            if let progress {
+                let percent = Int((progress * 100).rounded())
+                return language.text(
+                    "Downloading \(release.tagName)… \(percent)%",
+                    "\(release.tagName) 다운로드 중… \(percent)%",
+                    "正在下载 \(release.tagName)… \(percent)%"
+                )
+            }
+            return language.text(
+                "Downloading \(release.tagName)…",
+                "\(release.tagName) 다운로드 중…",
+                "正在下载 \(release.tagName)…"
+            )
+        case .verifying(let release):
+            return language.text(
+                "Verifying \(release.tagName)…",
+                "\(release.tagName) 확인 중…",
+                "正在校验 \(release.tagName)…"
+            )
+        case .installing(let release):
+            return language.text(
+                "Installing \(release.tagName)… GPU Lantern will quit and reopen.",
+                "\(release.tagName) 설치 중… GPU Lantern이 종료된 뒤 다시 열립니다.",
+                "正在安装 \(release.tagName)… GPU Lantern 将退出并重新打开。"
+            )
+        case .updateFailed(let failure):
+            return failure.title(in: language) + ": " + failure.detail
         case .failed(let message):
             return message
         }
     }
 }
 
-/// Read-only GitHub Releases update checker for `JQBuilds/GPULantern`.
+/// In-app GitHub Releases update checker and installer for `JQBuilds/GPULantern`.
 ///
 /// Security invariants:
 /// - Only queries official HTTPS GitHub Releases endpoints (`GPULanternUpdateURLPolicy`).
 /// - Handles 404 (no releases) and source-only releases (no macOS arm64 binary) cleanly.
-/// - Strictly disables automatic self-replacement for unsigned / ad-hoc builds and
-///   never strips quarantine or bypasses Gatekeeper.
+/// - In-app updates verify SHA256SUMS.txt, validate the app bundle, and never strip
+///   quarantine attributes or bypass Gatekeeper.
 @MainActor
 final class AppUpdater: ObservableObject {
     typealias DataFetcher = @Sendable (URLRequest) async throws -> (Data, URLResponse)
+    typealias Terminator = @MainActor () -> Void
 
     @Published private(set) var state: AppUpdaterState = .idle
     @Published private(set) var canCheckForUpdates = true
     @Published private(set) var automaticallyChecksForUpdates: Bool
-    /// Automatic replacement is permanently disabled for unsigned/ad-hoc preview builds.
     @Published private(set) var automaticallyDownloadsUpdates = false
     @Published private(set) var lastUpdateCheckDate: Date?
     @Published private(set) var trustStatus: GPULanternCodeSignatureTrust
+    @Published private(set) var availableUpdate: GPULanternReleaseInfo?
+    @Published private(set) var lastFailure: GPULanternUpdateFailure?
 
     let repository: GPULanternUpdateRepository
     private let currentVersionString: String
     private let userDefaults: UserDefaults
     private let fetcher: DataFetcher
+    private let installer: any GPULanternUpdateInstalling
+    private let terminateApplication: Terminator
     private let autoCheckKey = "gpulantern.updates.auto_check"
     private let lastCheckKey = "gpulantern.updates.last_check"
+    private let lastPromptedVersionKey = "gpulantern.updates.last_prompted_version"
 
     init(
         repository: GPULanternUpdateRepository = GPULanternUpdateRepository(
@@ -344,20 +391,32 @@ final class AppUpdater: ObservableObject {
         currentVersionString: String = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "1.0.0",
         trustStatus: GPULanternCodeSignatureTrust = GPULanternCodeSignatureTrust.evaluate(),
         userDefaults: UserDefaults = .standard,
-        fetcher: @escaping DataFetcher = AppUpdater.defaultFetch
+        fetcher: @escaping DataFetcher = AppUpdater.defaultFetch,
+        installer: (any GPULanternUpdateInstalling)? = nil,
+        terminateApplication: @escaping Terminator = { NSApp.terminate(nil) }
     ) {
         self.repository = repository
         self.currentVersionString = currentVersionString
         self.trustStatus = trustStatus
         self.userDefaults = userDefaults
         self.fetcher = fetcher
+        self.installer = installer ?? GPULanternUpdateInstaller()
+        self.terminateApplication = terminateApplication
         self.automaticallyChecksForUpdates = userDefaults.object(forKey: autoCheckKey) as? Bool ?? false
         self.lastUpdateCheckDate = userDefaults.object(forKey: lastCheckKey) as? Date
     }
 
     var allowsAutomaticReplacement: Bool {
-        // Unnotarized / ad-hoc preview builds never allow automatic replacement.
-        false
+        // Packaged builds support in-app replacement after checksum and bundle validation.
+        Bundle.main.bundleURL.pathExtension == "app"
+    }
+
+    var isUpdateInProgress: Bool {
+        state.isUpdateInProgress
+    }
+
+    var canDownloadAndInstall: Bool {
+        availableUpdate != nil && !isUpdateInProgress && canCheckForUpdates
     }
 
     func startIfPossible() {
@@ -386,15 +445,40 @@ final class AppUpdater: ObservableObject {
         NSWorkspace.shared.open(repository.releasesPageURL)
     }
 
+    func openReleasePage(for release: GPULanternReleaseInfo) {
+        guard GPULanternUpdateURLPolicy.isAllowed(release.htmlURL) else { return }
+        NSWorkspace.shared.open(release.htmlURL)
+    }
+
+    func shouldPromptForUpdate(_ release: GPULanternReleaseInfo) -> Bool {
+        userDefaults.string(forKey: lastPromptedVersionKey) != release.version.description
+    }
+
+    func markUpdatePromptPresented(for release: GPULanternReleaseInfo) {
+        userDefaults.set(release.version.description, forKey: lastPromptedVersionKey)
+    }
+
     func checkForUpdates() {
+        guard !isUpdateInProgress else { return }
         Task {
             await performCheckForUpdates()
         }
     }
 
+    func downloadAndInstallAvailableUpdate() {
+        guard let release = availableUpdate, !isUpdateInProgress else { return }
+        Task {
+            await performDownloadAndInstall(release)
+        }
+    }
+
+    func retryAvailableUpdate() {
+        downloadAndInstallAvailableUpdate()
+    }
+
     @discardableResult
     func performCheckForUpdates() async -> AppUpdaterState {
-        guard canCheckForUpdates else { return state }
+        guard canCheckForUpdates, !isUpdateInProgress else { return state }
         canCheckForUpdates = false
         state = .checking
         defer { canCheckForUpdates = true }
@@ -421,6 +505,7 @@ final class AppUpdater: ObservableObject {
                 return state
             }
             if http.statusCode == 404 {
+                availableUpdate = nil
                 state = .noReleasesPublished
                 return state
             }
@@ -432,15 +517,20 @@ final class AppUpdater: ObservableObject {
             let outcome = try GPULanternGitHubReleaseParser.parse(data)
             switch outcome {
             case .ignoredDraftOrPrerelease:
+                availableUpdate = nil
                 state = .noReleasesPublished
             case .noInstallableBinary(let tagName):
+                availableUpdate = nil
                 state = .noInstallableBinary(tagName: tagName)
             case .invalidVersion, .unsafeURL:
                 state = .failed("Ignored release with invalid metadata or untrusted URL.")
             case .installable(let release):
                 if let current = GPULanternSemanticVersion(currentVersionString), release.version > current {
+                    availableUpdate = release
+                    lastFailure = nil
                     state = .updateAvailable(release)
                 } else {
+                    availableUpdate = nil
                     state = .upToDate(currentVersion: currentVersionString)
                 }
             }
@@ -448,6 +538,47 @@ final class AppUpdater: ObservableObject {
             state = .failed("Update check failed: \(error.localizedDescription)")
         }
         return state
+    }
+
+    @discardableResult
+    func performDownloadAndInstall(_ release: GPULanternReleaseInfo) async -> AppUpdaterState {
+        guard !isUpdateInProgress else { return state }
+        lastFailure = nil
+        state = .downloading(release, progress: nil)
+        do {
+            let stagedAppURL = try await installer.downloadAndStage(
+                release: release,
+                progress: { [weak self] progress in
+                    self?.applyDownloadProgress(progress, for: release)
+                },
+                phase: { [weak self] phase in
+                    self?.applyPhase(phase, for: release)
+                }
+            )
+            state = .installing(release)
+            try installer.install(stagedAppURL: stagedAppURL)
+            terminateApplication()
+        } catch {
+            let failure = GPULanternUpdateFailure(error: error, version: release.version.description)
+            lastFailure = failure
+            state = .updateFailed(failure)
+        }
+        return state
+    }
+
+    private func applyDownloadProgress(_ progress: Double?, for release: GPULanternReleaseInfo) {
+        guard case .downloading(let current, _) = state, current.version == release.version else { return }
+        state = .downloading(release, progress: progress)
+    }
+
+    private func applyPhase(_ phase: GPULanternUpdatePhase, for release: GPULanternReleaseInfo) {
+        guard case .downloading(let current, _) = state, current.version == release.version else { return }
+        switch phase {
+        case .downloading:
+            break
+        case .verifying, .extracting:
+            state = .verifying(release)
+        }
     }
 
     private static func defaultFetch(_ request: URLRequest) async throws -> (Data, URLResponse) {

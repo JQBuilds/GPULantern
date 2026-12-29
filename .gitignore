@@ -29,3 +29,6 @@ sparkle-*.key
 # Python helper scripts
 __pycache__/
 *.pyc
+
+# Local workspace metadata
+.workbuddy-ai/

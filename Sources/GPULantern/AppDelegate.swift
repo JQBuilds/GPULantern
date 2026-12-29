@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var panelDemoRunner: PanelDemoRunner?
     private var historyWindow: NSWindow?
     private var cancellables = Set<AnyCancellable>()
+    private var lastPresentedUpdateFailureID: UUID?
 
     override init() {
         let isDemo = PanelDemoLaunchOptions().isPanelDemo
@@ -37,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         bindSystemWakeNotifications()
         applyAppearance(for: store.settings.appearanceMode)
         configureNotificationPresentation()
+        bindUpdater()
         appUpdater.startIfPossible()
 
         let statusItemController = StatusItemController(
@@ -123,6 +125,88 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.store.handleSystemWake()
             }
             .store(in: &cancellables)
+    }
+
+    private func bindUpdater() {
+        appUpdater.$state
+            .receive(on: RunLoop.main)
+            .sink { [weak self] state in
+                self?.handleUpdaterState(state)
+            }
+            .store(in: &cancellables)
+    }
+
+    private func handleUpdaterState(_ state: AppUpdaterState) {
+        switch state {
+        case .updateAvailable(let release):
+            guard appUpdater.shouldPromptForUpdate(release) else { return }
+            appUpdater.markUpdatePromptPresented(for: release)
+            presentUpdatePrompt(for: release)
+        case .updateFailed(let failure):
+            guard lastPresentedUpdateFailureID != failure.id else { return }
+            lastPresentedUpdateFailureID = failure.id
+            presentUpdateFailure(failure)
+        default:
+            break
+        }
+    }
+
+    private func presentUpdatePrompt(for release: GPULanternReleaseInfo) {
+        let language = store.settings.resolvedLanguage
+        let currentVersion = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "1.0.0"
+        let alert = NSAlert()
+        alert.alertStyle = .informational
+        alert.messageText = language.text(
+            "GPU Lantern \(release.version.description) is available",
+            "GPU Lantern \(release.version.description) 사용 가능",
+            "GPU Lantern \(release.version.description) 可用"
+        )
+        alert.informativeText = language.text(
+            "You're running \(currentVersion). Download and install the update now? GPU Lantern will quit and reopen after installation.",
+            "현재 \(currentVersion)을(를) 사용 중입니다. 지금 업데이트를 다운로드하고 설치할까요? 설치 후 GPU Lantern이 종료되고 다시 열립니다.",
+            "当前版本为 \(currentVersion)。要现在下载并安装更新吗？安装完成后 GPU Lantern 会退出并重新打开。"
+        )
+        alert.addButton(withTitle: language.text("Download & Install", "다운로드 및 설치", "下载并安装"))
+        alert.addButton(withTitle: language.text("Later", "나중에", "稍后"))
+        alert.addButton(withTitle: language.text("Open Releases", "릴리스 열기", "打开发布页"))
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        switch alert.runModal() {
+        case .alertFirstButtonReturn:
+            showSettingsWindow()
+            appUpdater.downloadAndInstallAvailableUpdate()
+        case .alertThirdButtonReturn:
+            appUpdater.openReleasePage(for: release)
+        default:
+            break
+        }
+    }
+
+    private func presentUpdateFailure(_ failure: GPULanternUpdateFailure) {
+        let language = store.settings.resolvedLanguage
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = failure.title(in: language)
+        alert.informativeText = failure.message(in: language)
+        alert.addButton(withTitle: language.text("OK", "확인", "好"))
+        if appUpdater.availableUpdate != nil {
+            alert.addButton(withTitle: language.text("Retry", "다시 시도", "重试"))
+            alert.addButton(withTitle: language.text("Open Releases", "릴리스 열기", "打开发布页"))
+        } else {
+            alert.addButton(withTitle: language.text("Open Releases", "릴리스 열기", "打开发布页"))
+        }
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        switch alert.runModal() {
+        case .alertSecondButtonReturn:
+            if appUpdater.availableUpdate != nil {
+                appUpdater.retryAvailableUpdate()
+            } else {
+                appUpdater.openReleasesPage()
+            }
+        case .alertThirdButtonReturn:
+            appUpdater.openReleasesPage()
+        default:
+            break
+        }
     }
 
     private func applyAppearance(for mode: AppAppearanceMode) {

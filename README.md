@@ -17,6 +17,10 @@ GPU Lantern 是一款原生 macOS 菜单栏远程 NVIDIA GPU 监控应用，基�
   - 使用真实菜单栏图标定位：右边有空间时从图标左缘向右下展开，空间不足则向左展开并让窗口右缘对齐图标右缘；在同屏切详情、返回、刷新、折展服务器、切换深浅模式、切换材质或状态栏锚点短暂丢失时保持 **0 pt 漂移**；显示器分辨率/排布真正变化时重新夹紧，兼容窄屏、非主屏与自动隐藏菜单栏。
 - **原生 Liquid Glass / 毛玻璃可切换**：
   - 在 macOS 26+ 支持原生 `NSGlassEffectView`（Liquid Glass）与 `NSVisualEffectView`（毛玻璃）即时切换，并在系统开启“降低透明度”时优雅回退为语义不透明表面。
+  - 玻璃与内容之间增加自适应稳定色调层（scrim），压低明亮窗口或浅色壁纸透出造成的发白与对比度波动，使面板在不同桌面背景前都保持稳定清晰。
+- **应用内更新**：
+  - 自动或手动检查官方 GitHub Releases 正式版本；发现新版本时弹出更新提示，并在“设置 → 通用 → 更新”中显示状态与操作。
+  - 一键下载 macOS arm64 更新包，按发布页 `SHA256SUMS.txt` 校验 SHA-256，验证 Bundle ID、版本、arm64 可执行文件与代码签名后，替换应用并自动重新启动；下载、校验、解压、权限与安装失败都会给出明确原因与重试/手动下载指引。
 - **统一几何黑白机架灯笼标志**：
   - 确定性矢量代码（`GPULanternBrandMark.swift` 与 `scripts/GenerateAppIcon.swift` 同源坐标）绘制原生 macOS 比例的极简圆角三层 GPU 机架轮廓，左侧以阶梯负载刻度条表现 GPU 负载、右侧以活跃/空闲圆点指示灯呼应 Lantern 意象；无文字、无渐变、无原 NVBeacon 图形。
   - `Resources/AppIcon.icns`、面板左上角标志与 16 pt 菜单栏模板图标（`isTemplate = true`）共用同一几何轮廓。
@@ -87,14 +91,25 @@ swift scripts/GenerateAppIcon.swift Resources/AppIcon.icns
 (cd dist && shasum -a 256 -c SHA256SUMS.txt)
 ```
 
+### 发布新版本
+
+先更新 `CHANGELOG.md` 并提交所有改动，然后执行：
+
+```sh
+./scripts/release.sh 1.1.0 --notes-file /path/to/release-notes.md
+```
+
+脚本会校验工作区干净、当前在 `main` 分支且版本号大于当前版本，自动递增 `Resources/Info.plist` 的版本与构建号、重新打包并核对校验和、提交并创建 `v<version>` 标签，确认后推送 `main` 与标签，并通过 `gh release create` 上传 DMG、ZIP 与 `SHA256SUMS.txt`。已有应用内更新功能的用户随后即可检测并安装该版本；`1.0.0` 用户需要先手动安装一次带应用内更新功能的版本。
+
 ---
 
-## 更新检查与未公证预览包说明（诚实声明）
+## 更新检查、应用内安装与未公证预览包说明（诚实声明）
 
 - **仅检查官方 GitHub Releases**：更新检查仅请求白名单 HTTPS 域名（`api.github.com` / `github.com`）上的 `JQBuilds/GPULantern` 正式发布，自动跳过 draft 与 prerelease，并正确处理“尚未发布正式版本（HTTP 404）”与“发布不含可安装 macOS arm64 二进制包”的情况。
+- **应用内更新校验流程**：下载前要求发布页包含 `SHA256SUMS.txt`；下载后校验 SHA-256、解压更新包、验证 Bundle ID / 版本 / arm64 架构 / 代码签名，再通过退出后运行的辅助脚本原子替换应用并重新打开。任一步骤失败都会保留当前版本、显示失败原因，并提供重试或前往 GitHub Releases 手动下载。
 - **未签名/未公证预览包策略**：当前构建默认使用本机 **ad-hoc 签名（`-`）**，未持有 Apple Developer ID 证书，也未经 Apple 公证（Notarization）。
-  - 代码层已**禁用未签名自动下载与自动替换**；检测到新版本时仅提示前往 GitHub Releases 手动下载并核对 `SHA256SUMS.txt`。
-  - 项目脚本与文档**不会**清除 `com.apple.quarantine`，也**不会**关闭或绕过 macOS Gatekeeper。在未经过 Developer ID 签名与公证的情况下，其他 Mac 首次打开时触发 Gatekeeper 提示属于 macOS 预期安全行为。
+  - 应用内下载由应用自身通过 HTTPS 完成，不经过浏览器，因此通常不会附加 `com.apple.quarantine`；项目脚本与代码**不会**主动清除隔离属性，也**不会**关闭或绕过 macOS Gatekeeper。
+  - 若 macOS 因未公证而阻止重新打开，或应用位于不可写/App Translocation 位置，应用会提示失败原因；请将 GPU Lantern 移到“应用程序”目录，或前往 GitHub Releases 手动下载并核对 `SHA256SUMS.txt`。其他 Mac 首次手动打开时触发 Gatekeeper 提示仍属于预期安全行为。
 
 ---
 

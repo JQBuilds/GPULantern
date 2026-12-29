@@ -376,9 +376,11 @@ final class GPULanternFloatingPanel: NSPanel {
 @MainActor
 private final class GPULanternRoundedClipView: NSView {
     private let content: NSView
+    private let scrim: NSView?
 
-    init(content: NSView, cornerRadius: CGFloat) {
+    init(content: NSView, cornerRadius: CGFloat, scrim: NSView? = nil) {
         self.content = content
+        self.scrim = scrim
         super.init(frame: .zero)
         wantsLayer = true
         layer?.cornerRadius = cornerRadius
@@ -386,6 +388,11 @@ private final class GPULanternRoundedClipView: NSView {
         autoresizesSubviews = false
         translatesAutoresizingMaskIntoConstraints = true
         autoresizingMask = []
+        if let scrim {
+            scrim.translatesAutoresizingMaskIntoConstraints = true
+            scrim.autoresizingMask = []
+            addSubview(scrim)
+        }
         content.translatesAutoresizingMaskIntoConstraints = true
         content.autoresizingMask = []
         addSubview(content)
@@ -395,8 +402,18 @@ private final class GPULanternRoundedClipView: NSView {
 
     override func layout() {
         super.layout()
+        scrim?.frame = bounds
         content.frame = bounds
     }
+}
+
+/// Hit-testing-transparent tint layer placed between the glass material and the
+/// SwiftUI content. It keeps the panel surface luminance stable regardless of
+/// bright windows or wallpaper behind the translucent material, so text
+/// contrast and legibility do not change as the backdrop changes.
+@MainActor
+private final class GPULanternSurfaceScrimView: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
 /// Single outer surface authority for the floating panel:
@@ -419,6 +436,7 @@ final class GPULanternPanelShellView: NSView {
     private let content: NSView
     private let clip: GPULanternRoundedClipView
     private let backdropView: NSView?
+    private let scrimView: GPULanternSurfaceScrimView?
     private let cornerRadius: CGFloat
 
     init(
@@ -430,17 +448,21 @@ final class GPULanternPanelShellView: NSView {
     ) {
         self.content = content
         self.cornerRadius = cornerRadius
-        self.clip = GPULanternRoundedClipView(content: content, cornerRadius: cornerRadius)
 
+        let mode: SurfaceMode
+        let backdrop: NSView?
+        let scrim: GPULanternSurfaceScrimView?
         if reduceTransparency {
-            self.surfaceMode = .opaqueFallback
-            self.backdropView = nil
+            mode = .opaqueFallback
+            backdrop = nil
+            scrim = nil
         } else if material == .liquidGlass, #available(macOS 26.0, *) {
             let glass = NSGlassEffectView()
             glass.style = .regular
             glass.cornerRadius = cornerRadius
-            self.surfaceMode = .liquidGlass
-            self.backdropView = glass
+            mode = .liquidGlass
+            backdrop = glass
+            scrim = GPULanternSurfaceScrimView()
         } else {
             let effect = NSVisualEffectView()
             effect.material = .hudWindow
@@ -449,14 +471,24 @@ final class GPULanternPanelShellView: NSView {
             effect.wantsLayer = true
             effect.layer?.cornerRadius = cornerRadius
             effect.layer?.masksToBounds = true
-            self.surfaceMode = .frostedGlass
-            self.backdropView = effect
+            mode = .frostedGlass
+            backdrop = effect
+            scrim = GPULanternSurfaceScrimView()
         }
+        self.surfaceMode = mode
+        self.backdropView = backdrop
+        self.scrimView = scrim
+        self.clip = GPULanternRoundedClipView(
+            content: content,
+            cornerRadius: cornerRadius,
+            scrim: scrim
+        )
 
         super.init(frame: .zero)
         if let appearance { self.appearance = appearance }
         wantsLayer = true
         layer?.cornerRadius = cornerRadius
+        configureScrim()
 
         switch surfaceMode {
         case .liquidGlass:
@@ -526,6 +558,7 @@ final class GPULanternPanelShellView: NSView {
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
+        configureScrim()
         switch surfaceMode {
         case .opaqueFallback:
             updateOpaqueSurface()
@@ -534,6 +567,36 @@ final class GPULanternPanelShellView: NSView {
         case .liquidGlass:
             break
         }
+    }
+
+    static func surfaceScrimAlpha(for mode: SurfaceMode, isDark: Bool) -> CGFloat {
+        switch mode {
+        case .liquidGlass:
+            return isDark ? 0.32 : 0.42
+        case .frostedGlass:
+            return isDark ? 0.22 : 0.28
+        case .opaqueFallback:
+            return 0
+        }
+    }
+
+    var surfaceScrimAlpha: CGFloat {
+        guard let color = scrimView?.layer?.backgroundColor,
+              let alpha = NSColor(cgColor: color)?.alphaComponent
+        else { return 0 }
+        return alpha
+    }
+
+    private var isDarkAppearance: Bool {
+        effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+    }
+
+    private func configureScrim() {
+        guard let scrimView else { return }
+        scrimView.wantsLayer = true
+        let alpha = Self.surfaceScrimAlpha(for: surfaceMode, isDark: isDarkAppearance)
+        let tint: NSColor = isDarkAppearance ? .black : .white
+        scrimView.layer?.backgroundColor = tint.withAlphaComponent(alpha).cgColor
     }
 
     private func updateOpaqueSurface() {

@@ -315,7 +315,7 @@ struct SettingsView: View {
                         Button(t("Check Now", "지금 확인", "立即检查")) {
                             appUpdater.checkForUpdates()
                         }
-                        .disabled(!appUpdater.canCheckForUpdates)
+                        .disabled(!appUpdater.canCheckForUpdates || appUpdater.isUpdateInProgress)
 
                         Button(t("Open Releases", "릴리스 열기", "打开 Releases")) {
                             appUpdater.openReleasesPage()
@@ -324,19 +324,42 @@ struct SettingsView: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(t("Check for updates", "업데이트 확인", "检查更新"))
-                        Text(appUpdater.state == .idle ? lastUpdateCheckText : appUpdater.state.summary(in: language))
+                        Text(updateStatusText)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(updateStatusColor)
                     }
                 }
                 .onAppear { appUpdater.refreshLastUpdateCheckDate() }
+
+                if appUpdater.isUpdateInProgress {
+                    if let progress = updateDownloadProgress {
+                        ProgressView(value: progress)
+                            .progressViewStyle(.linear)
+                    } else {
+                        ProgressView()
+                            .controlSize(.small)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                } else if let release = appUpdater.availableUpdate {
+                    HStack(spacing: 8) {
+                        Button(t("Download & Install", "다운로드 및 설치", "下载并安装")) {
+                            appUpdater.downloadAndInstallAvailableUpdate()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(!appUpdater.canDownloadAndInstall)
+
+                        Button(t("Release Notes", "릴리스 노트", "查看发布说明")) {
+                            appUpdater.openReleasePage(for: release)
+                        }
+                    }
+                }
             } header: {
                 Text(t("Updates", "업데이트", "更新"))
             } footer: {
                 Text(t(
-                    "Checks official releases from \(appUpdater.repository.slug). Automatic self-replacement is disabled for unsigned/ad-hoc preview builds; verify SHA256SUMS.txt before manual install.",
-                    "\(appUpdater.repository.slug)의 공식 릴리스만 확인합니다. 미서명/ad-hoc 프리뷰 빌드에서는 자동 교체가 비활성화됩니다.",
-                    "仅检查 \(appUpdater.repository.slug) 的官方正式发布。未公证/ad-hoc 预览包已禁用自动替换，请手动下载并核对 SHA256SUMS.txt。"
+                    "Downloads official macOS arm64 releases from \(appUpdater.repository.slug), verifies SHA256SUMS.txt and the app bundle, then replaces GPU Lantern and relaunches. Quarantine attributes are never removed; if macOS blocks the relaunch, download the release manually from GitHub.",
+                    "\(appUpdater.repository.slug)의 공식 macOS arm64 릴리스를 다운로드하고 SHA256SUMS.txt와 앱 번들을 확인한 뒤 GPU Lantern을 교체하고 다시 실행합니다. 격리 속성은 제거하지 않으며, macOS가 다시 실행을 차단하면 GitHub에서 직접 릴리스를 다운로드하세요.",
+                    "从 \(appUpdater.repository.slug) 下载官方 macOS arm64 正式版本，校验 SHA256SUMS.txt 与应用包后替换 GPU Lantern 并重新启动。不会移除隔离属性；若 macOS 阻止重新打开，请前往 GitHub 手动下载该版本。"
                 ))
             }
 
@@ -931,7 +954,33 @@ struct SettingsView: View {
                         )
                     }
                     .buttonStyle(.plain)
-                    .disabled(!appUpdater.canCheckForUpdates)
+                    .disabled(!appUpdater.canCheckForUpdates || appUpdater.isUpdateInProgress)
+
+                    if appUpdater.isUpdateInProgress {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                                .controlSize(.small)
+                            Text(updateStatusText)
+                                .font(.caption)
+                                .foregroundStyle(updateStatusColor)
+                        }
+                    } else if appUpdater.availableUpdate != nil {
+                        Button {
+                            appUpdater.downloadAndInstallAvailableUpdate()
+                        } label: {
+                            AboutActionLabel(
+                                title: t("Download & Install Update", "업데이트 다운로드 및 설치", "下载并安装更新"),
+                                systemImage: "arrow.down.circle"
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!appUpdater.canDownloadAndInstall)
+                    } else if case .updateFailed = appUpdater.state {
+                        Text(updateStatusText)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                            .multilineTextAlignment(.center)
+                    }
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 10)
@@ -977,6 +1026,37 @@ struct SettingsView: View {
         formatter.dateStyle = .medium
         formatter.timeStyle = .short
         return t("Last checked: \(formatter.string(from: date))", "마지막 확인: \(formatter.string(from: date))", "上次检查 \(formatter.string(from: date))")
+    }
+
+    private var updateStatusText: String {
+        switch appUpdater.state {
+        case .idle:
+            return lastUpdateCheckText
+        case .updateFailed(let failure):
+            return failure.title(in: language) + ": " + failure.detail
+        default:
+            return appUpdater.state.summary(in: language)
+        }
+    }
+
+    private var updateStatusColor: Color {
+        switch appUpdater.state {
+        case .updateAvailable, .downloading, .verifying, .installing:
+            return .orange
+        case .upToDate:
+            return .green
+        case .updateFailed, .failed:
+            return .red
+        default:
+            return .secondary
+        }
+    }
+
+    private var updateDownloadProgress: Double? {
+        if case let .downloading(_, progress) = appUpdater.state {
+            return progress
+        }
+        return nil
     }
 
     private func scheduleAutoApply() {

@@ -124,7 +124,7 @@ private func makeMockHTTPResponse(_ code: Int, url: URL) -> HTTPURLResponse {
 }
 
 @MainActor
-@Test func appUpdaterHandles404NoBinaryNewerReleaseAndBlocksUnsignedAutoReplace() async {
+@Test func appUpdaterHandles404NoBinaryAndNewerReleaseForInAppUpdate() async {
     let suite = "com.jqbuilds.GPULantern.updater.\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: suite)!
     defer { defaults.removePersistentDomain(forName: suite) }
@@ -135,8 +135,8 @@ private func makeMockHTTPResponse(_ code: Int, url: URL) -> HTTPURLResponse {
         userDefaults: defaults,
         fetcher: { req in (Data(), makeMockHTTPResponse(404, url: req.url!)) }
     )
-    #expect(!updater404.allowsAutomaticReplacement)
     #expect(!updater404.automaticallyDownloadsUpdates)
+    #expect(!updater404.canDownloadAndInstall)
     let state404 = await updater404.performCheckForUpdates()
     #expect(state404 == .noReleasesPublished)
 
@@ -150,7 +150,7 @@ private func makeMockHTTPResponse(_ code: Int, url: URL) -> HTTPURLResponse {
     let stateNoBin = await updaterNoBin.performCheckForUpdates()
     #expect(stateNoBin == .noInstallableBinary(tagName: "v1.1.0"))
 
-    // Case 3: Newer installable release -> available, but still manual GitHub download only
+    // Case 3: Newer installable release -> available for in-app download and install
     let newerBody = Data(#"{"tag_name":"v1.2.0","draft":false,"prerelease":false,"html_url":"https://github.com/JQBuilds/GPULantern/releases/tag/v1.2.0","assets":[{"name":"GPULantern-1.2.0-macOS-arm64.dmg","browser_download_url":"https://github.com/JQBuilds/GPULantern/releases/download/v1.2.0/GPULantern-1.2.0-macOS-arm64.dmg"},{"name":"SHA256SUMS.txt","browser_download_url":"https://github.com/JQBuilds/GPULantern/releases/download/v1.2.0/SHA256SUMS.txt"}]}"#.utf8)
     let updaterNewer = AppUpdater(
         currentVersionString: "1.0.0",
@@ -160,8 +160,10 @@ private func makeMockHTTPResponse(_ code: Int, url: URL) -> HTTPURLResponse {
     let stateNewer = await updaterNewer.performCheckForUpdates()
     if case let .updateAvailable(info) = stateNewer {
         #expect(info.tagName == "v1.2.0")
+        #expect(updaterNewer.availableUpdate == info)
+        #expect(updaterNewer.canDownloadAndInstall)
     } else {
         Issue.record("Expected updateAvailable, got \(stateNewer)")
     }
-    #expect(!updaterNewer.allowsAutomaticReplacement)
+    #expect(!updaterNewer.automaticallyDownloadsUpdates)
 }
