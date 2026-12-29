@@ -144,6 +144,6 @@ if [ -n "$notes_file" ]; then
 else
     set -- "$@" --generate-notes
 fi
-gh release create "$@"
+gh release create "$@" --repo JQBuilds/GPULantern
 
 printf 'Published https://github.com/JQBuilds/GPULantern/releases/tag/v%s\n' "$version"
