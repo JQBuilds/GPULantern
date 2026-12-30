@@ -357,6 +357,50 @@ private final class MockUpdateInstaller: GPULanternUpdateInstalling {
 }
 
 @MainActor
+@Test func updateInstallerHelperReplacesOldAppAndCleansBackup() async throws {
+    let fileManager = FileManager.default
+    let root = fileManager.temporaryDirectory.appendingPathComponent("GPULanternInstallHelperTests-\(UUID().uuidString)", isDirectory: true)
+    defer { try? fileManager.removeItem(at: root) }
+    let destinationDirectory = root.appendingPathComponent("Installed", isDirectory: true)
+    try fileManager.createDirectory(at: destinationDirectory, withIntermediateDirectories: true)
+    let destinationApp = destinationDirectory.appendingPathComponent("GPULantern.app", isDirectory: true)
+    try fileManager.createDirectory(at: destinationApp, withIntermediateDirectories: true)
+    try Data("old".utf8).write(to: destinationApp.appendingPathComponent("marker.txt"))
+
+    let stagedApp = root.appendingPathComponent("Staged/GPULantern.app", isDirectory: true)
+    try fileManager.createDirectory(at: stagedApp, withIntermediateDirectories: true)
+    try Data("new".utf8).write(to: stagedApp.appendingPathComponent("marker.txt"))
+    let workRoot = root.appendingPathComponent("work", isDirectory: true)
+    try fileManager.createDirectory(at: workRoot, withIntermediateDirectories: true)
+
+    let installer = GPULanternUpdateInstaller(
+        expectedBundleIdentifier: "com.jqbuilds.GPULantern.test",
+        destinationBundleURL: destinationApp,
+        temporaryRoot: workRoot,
+        processIdentifier: 999_999,
+        relaunchCommand: "/usr/bin/true"
+    )
+    try installer.install(stagedAppURL: stagedApp)
+
+    var installed = false
+    for _ in 0..<80 {
+        if let data = try? Data(contentsOf: destinationApp.appendingPathComponent("marker.txt")), data == Data("new".utf8) {
+            installed = true
+            break
+        }
+        try await Task.sleep(for: .milliseconds(50))
+    }
+    #expect(installed)
+    var siblings: [String] = []
+    for _ in 0..<40 {
+        siblings = (try? fileManager.contentsOfDirectory(atPath: destinationDirectory.path)) ?? []
+        if siblings == ["GPULantern.app"] { break }
+        try await Task.sleep(for: .milliseconds(50))
+    }
+    #expect(siblings == ["GPULantern.app"])
+}
+
+@MainActor
 @Test func panelShellAppliesStableScrimToGlassSurfaces() {
     let light = GPULanternPanelShellView(
         content: NSView(),

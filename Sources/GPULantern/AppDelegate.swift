@@ -15,6 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var historyWindow: NSWindow?
     private var cancellables = Set<AnyCancellable>()
     private var lastPresentedUpdateFailureID: UUID?
+    private var didFlushBeforeUpdateTermination = false
 
     override init() {
         let isDemo = PanelDemoLaunchOptions().isPanelDemo
@@ -39,6 +40,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         applyAppearance(for: store.settings.appearanceMode)
         configureNotificationPresentation()
         bindUpdater()
+        appUpdater.setTerminator { [weak self] in
+            guard let self else {
+                NSApp.terminate(nil)
+                return
+            }
+            // Flush history before asking AppKit to quit so the termination
+            // delegate can answer .terminateNow instead of blocking the main
+            // actor in a .terminateLater reply deadlock.
+            await self.store.flushGPUHistory()
+            self.didFlushBeforeUpdateTermination = true
+            NSApp.terminate(nil)
+        }
         appUpdater.startIfPossible()
 
         let statusItemController = StatusItemController(
@@ -69,7 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if demoOptions.isPanelDemo {
+        if demoOptions.isPanelDemo || didFlushBeforeUpdateTermination {
             return .terminateNow
         }
         Task {

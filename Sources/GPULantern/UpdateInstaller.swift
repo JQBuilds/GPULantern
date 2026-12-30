@@ -258,19 +258,25 @@ final class GPULanternUpdateInstaller: GPULanternUpdateInstalling {
     private let temporaryRoot: URL?
     private let destinationBundleURL: URL
     private let downloader: (@Sendable (URLRequest, @escaping @Sendable (Double?) -> Void) async throws -> (Data, URLResponse))?
+    private let processIdentifier: Int32
+    private let relaunchCommand: String
 
     init(
         expectedBundleIdentifier: String = Bundle.main.bundleIdentifier ?? GPULanternRuntime.productionBundleIdentifier,
         destinationBundleURL: URL = Bundle.main.bundleURL,
         fileManager: FileManager = .default,
         temporaryRoot: URL? = nil,
-        downloader: (@Sendable (URLRequest, @escaping @Sendable (Double?) -> Void) async throws -> (Data, URLResponse))? = nil
+        downloader: (@Sendable (URLRequest, @escaping @Sendable (Double?) -> Void) async throws -> (Data, URLResponse))? = nil,
+        processIdentifier: Int32 = ProcessInfo.processInfo.processIdentifier,
+        relaunchCommand: String = "/usr/bin/open"
     ) {
         self.expectedBundleIdentifier = expectedBundleIdentifier
         self.destinationBundleURL = destinationBundleURL
         self.fileManager = fileManager
         self.temporaryRoot = temporaryRoot
         self.downloader = downloader
+        self.processIdentifier = processIdentifier
+        self.relaunchCommand = relaunchCommand
     }
 
     func downloadAndStage(
@@ -372,6 +378,7 @@ final class GPULanternUpdateInstaller: GPULanternUpdateInstalling {
           i=$((i + 1))
           if [ "$i" -ge 300 ]; then
             echo "Timed out waiting for GPU Lantern to quit"
+            rm -rf "$incoming"
             exit 1
           fi
           sleep 0.1
@@ -385,8 +392,11 @@ final class GPULanternUpdateInstaller: GPULanternUpdateInstalling {
         fi
         if mv "$incoming" "$dest"; then
           rm -rf "$backup"
-          open "$dest"
-          echo "Installed update at $dest"
+          if \(relaunchCommand) "$dest"; then
+            echo "Installed update at $dest"
+          else
+            echo "Installed update at $dest, but could not reopen it"
+          fi
         else
           echo "Failed to move the new app bundle into place"
           if [ -e "$backup" ] && [ ! -e "$dest" ]; then
@@ -409,7 +419,7 @@ final class GPULanternUpdateInstaller: GPULanternUpdateInstalling {
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
         process.arguments = [
             scriptURL.path,
-            String(ProcessInfo.processInfo.processIdentifier),
+            String(processIdentifier),
             destination.path,
             incomingURL.path,
             backupURL.path,

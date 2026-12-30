@@ -362,7 +362,7 @@ enum AppUpdaterState: Equatable, Sendable {
 @MainActor
 final class AppUpdater: ObservableObject {
     typealias DataFetcher = @Sendable (URLRequest) async throws -> (Data, URLResponse)
-    typealias Terminator = @MainActor () -> Void
+    typealias Terminator = @MainActor () async -> Void
 
     @Published private(set) var state: AppUpdaterState = .idle
     @Published private(set) var canCheckForUpdates = true
@@ -378,7 +378,7 @@ final class AppUpdater: ObservableObject {
     private let userDefaults: UserDefaults
     private let fetcher: DataFetcher
     private let installer: any GPULanternUpdateInstalling
-    private let terminateApplication: Terminator
+    private var terminateApplication: Terminator
     private let autoCheckKey = "gpulantern.updates.auto_check"
     private let lastCheckKey = "gpulantern.updates.last_check"
     private let lastPromptedVersionKey = "gpulantern.updates.last_prompted_version"
@@ -463,6 +463,10 @@ final class AppUpdater: ObservableObject {
         Task {
             await performCheckForUpdates()
         }
+    }
+
+    func setTerminator(_ handler: @escaping Terminator) {
+        terminateApplication = handler
     }
 
     func downloadAndInstallAvailableUpdate() {
@@ -557,7 +561,7 @@ final class AppUpdater: ObservableObject {
             )
             state = .installing(release)
             try installer.install(stagedAppURL: stagedAppURL)
-            terminateApplication()
+            await terminateApplication()
         } catch {
             let failure = GPULanternUpdateFailure(error: error, version: release.version.description)
             lastFailure = failure
