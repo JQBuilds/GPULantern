@@ -74,6 +74,8 @@ Monitoring, GPUs and Processes, and Host Information hold what the desktop Monit
 | Process or GPU alert subscription | watch | 감시 |
 | Notification | notification, alert | 알림 |
 | Process owner check | owner check | 소유자 확인 |
+| Disk space | disk space | 디스크 공간 |
+| My disk | my disk | 내 디스크 |
 | macOS Keychain | Keychain | 키체인 |
 | SSH identity file | key file | 키 파일 |
 | Popover / window | popover / window | 팝오버 / 창 |

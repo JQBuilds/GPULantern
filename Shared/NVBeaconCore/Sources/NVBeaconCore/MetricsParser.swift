@@ -13,6 +13,15 @@ public enum MetricsParser {
     private static let cpuSectionSeparator = RemoteMetricCommands.cpuSectionSeparator
     private static let networkSectionSeparator = RemoteMetricCommands.networkSectionSeparator
     private static let memorySectionSeparator = RemoteMetricCommands.memorySectionSeparator
+    private static let diskSectionSeparator = RemoteMetricCommands.diskSectionSeparator
+
+    private static let pseudoFileSystemTypes: Set<String> = [
+        "tmpfs", "devtmpfs", "devpts", "proc", "sysfs", "securityfs", "debugfs",
+        "tracefs", "pstore", "bpf", "configfs", "fusectl", "mqueue", "hugetlbfs",
+        "ramfs", "nsfs", "efivarfs", "cgroup", "cgroup2", "autofs", "binfmt_misc",
+        "rpc_pipefs", "squashfs", "overlay", "aufs", "fuse.portal", "fuse.gvfsd-fuse",
+        "none",
+    ]
 
     public static func parse(_ output: String) throws -> [GPUReading] {
         try parseGPUSection(output)
@@ -128,8 +137,53 @@ public enum MetricsParser {
             }
     }
 
-    public static func parseHostMemory(_ output: String) -> HostMemoryReading? {
-        let memorySection = section(named: memorySectionSeparator, from: output)
+    public static func diskSection(_ output: String) -> String {
+        section(named: diskSectionSeparator, from: output)
+    }
+
+    public static func parseDisks(_ output: String) -> [DiskReading] {
+        let diskOutput = diskSection(output)
+        guard !diskOutput.isEmpty else { return [] }
+        var seenMountPoints = Set<String>()
+        var disks: [DiskReading] = []
+        for line in diskOutput.split(whereSeparator: \.isNewline) {
+            let fields = line.split(separator: "\t", maxSplits: 8, omittingEmptySubsequences: false)
+            guard fields.count == 9 else { continue }
+            let device = String(fields[0]).trimmingCharacters(in: .whitespaces)
+            let fileSystemType = String(fields[1]).trimmingCharacters(in: .whitespaces).lowercased()
+            guard !device.isEmpty, !pseudoFileSystemTypes.contains(fileSystemType) else { continue }
+            guard let total = Int(String(fields[2]).trimmingCharacters(in: .whitespaces)),
+                  let used = Int(String(fields[3]).trimmingCharacters(in: .whitespaces)),
+                  let available = Int(String(fields[4]).trimmingCharacters(in: .whitespaces)),
+                  total > 0, used >= 0, available >= 0
+            else { continue }
+            let mountPoint = String(fields[8]).trimmingCharacters(in: .whitespaces)
+            guard !mountPoint.isEmpty, seenMountPoints.insert(mountPoint).inserted else { continue }
+            let ownerRaw = String(fields[5]).trimmingCharacters(in: .whitespaces)
+            let owner = ownerRaw.isEmpty ? nil : ownerRaw
+            let ownerUID = Int(String(fields[6]).trimmingCharacters(in: .whitespaces))
+            let containsHome = String(fields[7]).trimmingCharacters(in: .whitespaces) == "1"
+            disks.append(
+                DiskReading(
+                    device: device,
+                    fileSystemType: fileSystemType,
+                    mountPoint: mountPoint,
+                    totalKiB: total,
+                    usedKiB: used,
+                    availableKiB: available,
+                    owner: owner,
+                    ownerUID: ownerUID,
+                    containsHomeDirectory: containsHome
+                )
+            )
+        }
+        return disks.sorted { lhs, rhs in
+            if lhs.mountPoint == rhs.mountPoint { return lhs.device < rhs.device }
+            return lhs.mountPoint.localizedStandardCompare(rhs.mountPoint) == .orderedAscending
+        }
+    }
+
+    public static func parseHostMemory(_ output: String) -> HostMemoryReading? {        let memorySection = section(named: memorySectionSeparator, from: output)
         let keys: Set<String> = ["MemTotal", "MemAvailable", "SwapTotal", "SwapFree"]
         var values = [String: Int]()
         for line in memorySection.split(whereSeparator: \.isNewline) {
@@ -274,7 +328,7 @@ public enum MetricsParser {
 
     private static func section(named name: String?, from fullOutput: String) -> String {
         let output = String(payload(fullOutput))
-        let separators = [processSectionSeparator, psSectionSeparator, memorySectionSeparator, cpuSectionSeparator, networkSectionSeparator, RemoteMetricCommands.hostSectionSeparator]
+        let separators = [processSectionSeparator, psSectionSeparator, memorySectionSeparator, cpuSectionSeparator, networkSectionSeparator, diskSectionSeparator, RemoteMetricCommands.hostSectionSeparator]
 
         if let name {
             guard let startRange = output.range(of: name) else {

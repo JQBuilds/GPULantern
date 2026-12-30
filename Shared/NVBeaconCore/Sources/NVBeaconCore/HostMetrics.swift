@@ -5,15 +5,17 @@ public struct HostMetricsOptions: Equatable, Sendable {
     public let cpu: Bool
     public let memory: Bool
     public let network: Bool
+    public let disk: Bool
 
-    public init(cpu: Bool = true, memory: Bool = true, network: Bool = true) {
+    public init(cpu: Bool = true, memory: Bool = true, network: Bool = true, disk: Bool = true) {
         self.cpu = cpu
         self.memory = memory
         self.network = network
+        self.disk = disk
     }
 
-    public static let none = HostMetricsOptions(cpu: false, memory: false, network: false)
-    public var isEmpty: Bool { !cpu && !memory && !network }
+    public static let none = HostMetricsOptions(cpu: false, memory: false, network: false, disk: false)
+    public var isEmpty: Bool { !cpu && !memory && !network && !disk }
 }
 
 public struct HostCPUSample: Equatable, Sendable {

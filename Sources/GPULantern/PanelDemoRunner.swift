@@ -173,7 +173,31 @@ enum SyntheticDemoCluster {
                 swapTotalKiB: 33_554_432,
                 swapFreeKiB: 29_100_000
             ),
-            hostCPU: 64 + (tick % 4)
+            hostCPU: 64 + (tick % 4),
+            disks: [
+                DiskReading(
+                    device: "/dev/nvme0n1p1",
+                    fileSystemType: "ext4",
+                    mountPoint: "/",
+                    totalKiB: 960_000_000,
+                    usedKiB: 412_000_000,
+                    availableKiB: 548_000_000,
+                    owner: "root",
+                    ownerUID: 0,
+                    containsHomeDirectory: false
+                ),
+                DiskReading(
+                    device: "/dev/nvme1n1",
+                    fileSystemType: "xfs",
+                    mountPoint: "/data/trainer",
+                    totalKiB: 3_800_000_000,
+                    usedKiB: 2_660_000_000,
+                    availableKiB: 1_140_000_000,
+                    owner: "trainer",
+                    ownerUID: 1001,
+                    containsHomeDirectory: true
+                ),
+            ]
         )
         let alphaNetwork = NetworkUsageEvaluator.usage(
             previous: NetworkSample(
@@ -237,7 +261,31 @@ enum SyntheticDemoCluster {
                     swapTotalKiB: 16_777_216,
                     swapFreeKiB: 16_777_216
                 ),
-                hostCPU: 41
+                hostCPU: 41,
+                disks: [
+                    DiskReading(
+                        device: "/dev/sda1",
+                        fileSystemType: "ext4",
+                        mountPoint: "/",
+                        totalKiB: 480_000_000,
+                        usedKiB: 210_000_000,
+                        availableKiB: 270_000_000,
+                        owner: "root",
+                        ownerUID: 0,
+                        containsHomeDirectory: false
+                    ),
+                    DiskReading(
+                        device: "10.0.0.8:/exports/shared",
+                        fileSystemType: "nfs",
+                        mountPoint: "/mnt/shared",
+                        totalKiB: 7_600_000_000,
+                        usedKiB: 5_700_000_000,
+                        availableKiB: 1_900_000_000,
+                        owner: "root",
+                        ownerUID: 0,
+                        containsHomeDirectory: false
+                    ),
+                ]
             )
             let betaNetwork = NetworkUsageEvaluator.usage(
                 previous: NetworkSample(

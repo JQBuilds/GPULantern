@@ -461,6 +461,9 @@ struct StatusMenuView: View {
                                 get: { store.isHostInfoExpanded(for: state.id) },
                                 set: { store.setHostInfoExpanded($0, for: state.id) }
                             ),
+                            isCurrentUserDisk: { disk in
+                                store.isCurrentUserDisk(disk, on: state.id)
+                            },
                             language: language
                         )
                     }
@@ -709,13 +712,17 @@ private struct CompactGPURow: View {
                                 .font(.system(size: 13.5, weight: .semibold))
                                 .monospacedDigit()
                                 .foregroundStyle(utilizationTint(gpu.utilization))
-                                .frame(width: 38, alignment: .trailing)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
+                                .frame(width: 44, alignment: .trailing)
 
                             Text("\(gpu.memoryUsagePercent)%")
                                 .font(.system(size: 13, weight: .medium))
                                 .monospacedDigit()
                                 .foregroundStyle(memoryTint(ratio: gpu.memoryUsageRatio))
-                                .frame(width: 36, alignment: .trailing)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
+                                .frame(width: 40, alignment: .trailing)
 
                             Image(systemName: "chevron.right")
                                 .font(.system(size: 10, weight: .semibold))
@@ -966,6 +973,9 @@ private struct DetailProgressBar: View {
     let valueText: String
     let ratio: Double
     let tint: Color
+    var badge: String? = nil
+    var titleColor: Color = .secondary
+    var subtitle: String? = nil
 
     private var clamped: Double {
         min(max(ratio, 0), 1)
@@ -974,9 +984,19 @@ private struct DetailProgressBar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
+                if let badge {
+                    Text(badge)
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(.green)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(Color.green.opacity(0.14), in: Capsule())
+                }
                 Text(title)
                     .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(titleColor)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
                 Spacer(minLength: 6)
                 Text(valueText)
                     .font(.system(size: 13, weight: .semibold))
@@ -996,6 +1016,13 @@ private struct DetailProgressBar: View {
                 }
             }
             .frame(height: 6.5)
+            if let subtitle {
+                Text(subtitle)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
         }
     }
 }
@@ -1079,6 +1106,7 @@ private struct CompactHostInfoRow: View {
     let networkUsage: NetworkUsage?
     let options: HostMetricsOptions
     @Binding var isExpanded: Bool
+    let isCurrentUserDisk: (DiskReading) -> Bool
     let language: AppInterfaceLanguage
 
     private func t(_ english: String, _ korean: String, _ simplifiedChinese: String) -> String {
@@ -1092,6 +1120,9 @@ private struct CompactHostInfoRow: View {
         }
         if options.memory, let memory = snapshot.hostMemory {
             parts.append("\(t("RAM", "RAM", "内存")) \(memory.usagePercent)%")
+        }
+        if options.disk, let disk = snapshot.disks.max(by: { $0.usageRatio < $1.usageRatio }) {
+            parts.append("\(t("Disk", "디스크", "磁盘")) \(disk.usagePercent)%")
         }
         if options.network, let networkUsage {
             parts.append("↓\(NetworkUsageFormatter.rateText(networkUsage.receivedBytesPerSecond))")
@@ -1159,6 +1190,29 @@ private struct CompactHostInfoRow: View {
                             Text(t("RAM: Unavailable", "RAM: 확인 불가", "内存数据不可用"))
                                 .font(.system(size: 12))
                                 .foregroundStyle(.secondary)
+                        }
+                    }
+
+                    if options.disk {
+                        if snapshot.disks.isEmpty {
+                            Text(t("Disk: Unavailable", "디스크: 확인 불가", "磁盘数据不可用"))
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                        } else {
+                            VStack(alignment: .leading, spacing: 8) {
+                                ForEach(snapshot.disks) { disk in
+                                    let isMine = isCurrentUserDisk(disk)
+                                    DetailProgressBar(
+                                        title: disk.mountPoint,
+                                        valueText: "\(disk.usagePercent)% · \(disk.capacitySummary)",
+                                        ratio: disk.usageRatio,
+                                        tint: memoryTint(ratio: disk.usageRatio),
+                                        badge: isMine ? t("Mine", "내 디스크", "我的") : nil,
+                                        titleColor: isMine ? .green : .secondary,
+                                        subtitle: "\(disk.device) · \(disk.fileSystemType)"
+                                    )
+                                }
+                            }
                         }
                     }
 

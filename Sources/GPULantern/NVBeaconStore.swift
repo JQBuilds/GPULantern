@@ -371,6 +371,9 @@ final class NVBeaconStore: ObservableObject {
                 if !normalized.hostMetricsOptions.memory {
                     serverStates[index].snapshot?.hostMemory = nil
                 }
+                if !normalized.hostMetricsOptions.disk {
+                    serverStates[index].snapshot?.disks = []
+                }
             }
         }
 
@@ -745,6 +748,24 @@ final class NVBeaconStore: ObservableObject {
         gpu.processes.contains { isCurrentUserProcess($0, on: serverID) }
     }
 
+    func isCurrentUserDisk(_ disk: DiskReading) -> Bool {
+        guard let serverID = serverStates.first?.id else { return false }
+        return isCurrentUserDisk(disk, on: serverID)
+    }
+
+    /// Mirrors GPU ownership: a disk belongs to the SSH user when it contains
+    /// their home directory, or its mount point is owned by that user.
+    func isCurrentUserDisk(_ disk: DiskReading, on serverID: String) -> Bool {
+        guard settings.highlightsMyDisks else { return false }
+        guard let state = serverState(for: serverID) else { return false }
+        if disk.containsHomeDirectory { return true }
+        if let detectedSSHUserID = state.detectedSSHUserID, let ownerUID = disk.ownerUID {
+            return ownerUID == detectedSSHUserID
+        }
+        guard let detectedSSHUsername = state.detectedSSHUsername else { return false }
+        return disk.owner?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == detectedSSHUsername
+    }
+
     func isWatchingIdle(for gpu: GPUReading) -> Bool {
         guard let serverID = serverStates.first?.id else { return false }
         return isWatchingIdle(for: gpu, on: serverID)
@@ -962,7 +983,8 @@ final class NVBeaconStore: ObservableObject {
                         )
 
                         var detectedUserID = context.detectedSSHUserID
-                        if context.connectionSettings.highlightsMyProcesses,
+                        let needsOwnerIdentity = context.connectionSettings.highlightsMyProcesses || context.connectionSettings.highlightsMyDisks
+                        if needsOwnerIdentity,
                            detectedUserID == nil,
                            let username = context.detectedSSHUsername {
                             detectedUserID = try? await fetcher.fetchRemoteUserID(
@@ -970,7 +992,7 @@ final class NVBeaconStore: ObservableObject {
                                 username: username,
                                 password: context.password
                             )
-                        } else if !context.connectionSettings.highlightsMyProcesses {
+                        } else if !needsOwnerIdentity {
                             detectedUserID = nil
                         }
 
@@ -1001,7 +1023,7 @@ final class NVBeaconStore: ObservableObject {
                     updateServerState(serverID) { state in
                         state.snapshot = mergedSnapshot
                         state.networkUsage = networkUsage
-                        state.detectedSSHUserID = settings.highlightsMyProcesses ? detectedSSHUserID : nil
+                        state.detectedSSHUserID = (settings.highlightsMyProcesses || settings.highlightsMyDisks) ? detectedSSHUserID : nil
                         state.lastErrorMessage = nil
                         state.isRefreshing = false
                     }
@@ -1595,6 +1617,7 @@ final class NVBeaconStore: ObservableObject {
                 state.snapshot?.hostCPUSample = nil
                 state.snapshot?.hostMemory = nil
                 state.snapshot?.networkSample = nil
+                state.snapshot?.disks = []
                 state.networkUsage = nil
             }
             if state.server.isEnabled != server.isEnabled {

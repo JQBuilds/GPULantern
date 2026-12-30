@@ -28,6 +28,7 @@ enum DiagnosticsReport {
             "Polling restarts this session: " + String(pollingRestarts),
             "Popover width: " + String(settings.resolvedPopoverWidth) + " pt",
             "Process highlighting: " + String(settings.highlightsMyProcesses),
+            "Disk highlighting: " + String(settings.highlightsMyDisks),
             "Notifications: " + notificationStatus,
             "Servers: " + String(states.count) + " configured / " + String(states.filter { $0.server.isEnabled }.count) + " enabled",
             "",

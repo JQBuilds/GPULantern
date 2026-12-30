@@ -54,7 +54,8 @@ public struct MetricsCollector<Transport: RemoteCommandExecuting>: Sendable {
             hostMemory: hostMetrics.memory ? MetricsParser.parseHostMemory(output.standardOutput) : nil,
             hostCPU: hostMetrics.cpu ? MetricsParser.parseHostCPU(output.standardOutput) : nil,
             networkSample: interfaces.isEmpty ? nil : NetworkSample(takenAt: takenAt, interfaces: interfaces),
-            hostCPUSample: hostMetrics.cpu ? MetricsParser.parseHostCPUSample(output.standardOutput, takenAt: takenAt) : nil
+            hostCPUSample: hostMetrics.cpu ? MetricsParser.parseHostCPUSample(output.standardOutput, takenAt: takenAt) : nil,
+            disks: hostMetrics.disk ? MetricsParser.parseDisks(output.standardOutput) : []
         )
     }
 }

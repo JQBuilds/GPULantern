@@ -666,10 +666,12 @@ struct AppSettings: Codable, Equatable, Sendable {
     var displayMode: MonitorDisplayMode = .popover
     var keepsWindowOnTop: Bool = false
     var highlightsMyProcesses: Bool = true
+    var highlightsMyDisks: Bool = true
     var recordsGPUHistory: Bool = false
     var collectsHostInfo: Bool = true
     var collectsHostCPU: Bool = true
     var collectsHostMemory: Bool = true
+    var collectsHostDisk: Bool = true
     var showsNetworkUsage: Bool = true
     var idleNotificationSeconds: Int = 300
     var idleMemoryThresholdMB: Int = 50
@@ -701,10 +703,12 @@ struct AppSettings: Codable, Equatable, Sendable {
         displayMode: MonitorDisplayMode = .popover,
         keepsWindowOnTop: Bool = false,
         highlightsMyProcesses: Bool = true,
+        highlightsMyDisks: Bool = true,
         recordsGPUHistory: Bool = false,
         collectsHostInfo: Bool = true,
         collectsHostCPU: Bool = true,
         collectsHostMemory: Bool = true,
+        collectsHostDisk: Bool = true,
         showsNetworkUsage: Bool = true,
         idleNotificationSeconds: Int = 300,
         idleMemoryThresholdMB: Int = 50
@@ -735,10 +739,12 @@ struct AppSettings: Codable, Equatable, Sendable {
         self.displayMode = displayMode
         self.keepsWindowOnTop = keepsWindowOnTop
         self.highlightsMyProcesses = highlightsMyProcesses
+        self.highlightsMyDisks = highlightsMyDisks
         self.recordsGPUHistory = recordsGPUHistory
         self.collectsHostInfo = collectsHostInfo
         self.collectsHostCPU = collectsHostCPU
         self.collectsHostMemory = collectsHostMemory
+        self.collectsHostDisk = collectsHostDisk
         self.showsNetworkUsage = showsNetworkUsage
         self.idleNotificationSeconds = idleNotificationSeconds
         self.idleMemoryThresholdMB = idleMemoryThresholdMB
@@ -771,10 +777,12 @@ struct AppSettings: Codable, Equatable, Sendable {
         case displayMode
         case keepsWindowOnTop
         case highlightsMyProcesses
+        case highlightsMyDisks
         case recordsGPUHistory
         case collectsHostInfo
         case collectsHostCPU
         case collectsHostMemory
+        case collectsHostDisk
         case showsNetworkUsage
         case idleNotificationSeconds
         case idleMemoryThresholdMB
@@ -809,10 +817,12 @@ struct AppSettings: Codable, Equatable, Sendable {
             displayMode: try container.decodeIfPresent(MonitorDisplayMode.self, forKey: .displayMode) ?? .popover,
             keepsWindowOnTop: try container.decodeIfPresent(Bool.self, forKey: .keepsWindowOnTop) ?? false,
             highlightsMyProcesses: try container.decodeIfPresent(Bool.self, forKey: .highlightsMyProcesses) ?? true,
+            highlightsMyDisks: try container.decodeIfPresent(Bool.self, forKey: .highlightsMyDisks) ?? true,
             recordsGPUHistory: try container.decodeIfPresent(Bool.self, forKey: .recordsGPUHistory) ?? false,
             collectsHostInfo: try container.decodeIfPresent(Bool.self, forKey: .collectsHostInfo) ?? true,
             collectsHostCPU: try container.decodeIfPresent(Bool.self, forKey: .collectsHostCPU) ?? true,
             collectsHostMemory: try container.decodeIfPresent(Bool.self, forKey: .collectsHostMemory) ?? true,
+            collectsHostDisk: try container.decodeIfPresent(Bool.self, forKey: .collectsHostDisk) ?? true,
             showsNetworkUsage: try container.decodeIfPresent(Bool.self, forKey: .showsNetworkUsage) ?? true,
             idleNotificationSeconds: try container.decodeIfPresent(Int.self, forKey: .idleNotificationSeconds) ?? 300,
             idleMemoryThresholdMB: try container.decodeIfPresent(Int.self, forKey: .idleMemoryThresholdMB) ?? 50
@@ -821,7 +831,7 @@ struct AppSettings: Codable, Equatable, Sendable {
 
     var hostMetricsOptions: HostMetricsOptions {
         guard collectsHostInfo else { return .none }
-        return HostMetricsOptions(cpu: collectsHostCPU, memory: collectsHostMemory, network: showsNetworkUsage)
+        return HostMetricsOptions(cpu: collectsHostCPU, memory: collectsHostMemory, network: showsNetworkUsage, disk: collectsHostDisk)
     }
 
     var isConfigured: Bool {

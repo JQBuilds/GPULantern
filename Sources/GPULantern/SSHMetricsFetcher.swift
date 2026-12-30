@@ -196,7 +196,7 @@ struct SSHMetricsFetcher: Sendable {
         let takenAt = Date()
         let interfaces = MetricsParser.parseNetworkSection(MetricsParser.networkSection(output))
         let sample = interfaces.isEmpty ? nil : NetworkSample(takenAt: takenAt, interfaces: interfaces)
-        let snapshot = GPUSnapshot(takenAt: takenAt, gpus: try parseSnapshot(output), hostMemory: MetricsParser.parseHostMemory(output), hostCPU: MetricsParser.parseHostCPU(output), networkSample: sample, hostCPUSample: MetricsParser.parseHostCPUSample(output, takenAt: takenAt))
+        let snapshot = GPUSnapshot(takenAt: takenAt, gpus: try parseSnapshot(output), hostMemory: MetricsParser.parseHostMemory(output), hostCPU: MetricsParser.parseHostCPU(output), networkSample: sample, hostCPUSample: MetricsParser.parseHostCPUSample(output, takenAt: takenAt), disks: MetricsParser.parseDisks(output))
         return ServerReading(snapshot: snapshot, networkSample: sample)
     }
 

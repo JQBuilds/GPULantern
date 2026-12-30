@@ -427,7 +427,7 @@ struct SettingsView: View {
             } header: {
                 Text(t("Host Information Query Command", "호스트 정보 조회 명령", "主机信息查询命令"))
             } footer: {
-                Text(t("Collects CPU, RAM/Swap, and network for the selected server in the same SSH refresh. Keep the section markers and collection switches when customizing. Leave empty to restore the default command.", "선택한 서버의 CPU·RAM/Swap·네트워크를 같은 SSH 새로고침에서 수집합니다. 수정할 때 영역 구분자와 항목별 수집 조건을 유지하세요. 비워 두면 기본 명령으로 돌아갑니다.", "在同一次 SSH 刷新中采集选中服务器的 CPU、内存、交换空间和网络数据。自定义命令时请保留各段标记和采集开关。留空可恢复默认命令。"))
+                Text(t("Collects CPU, RAM/Swap, disk space, and network for the selected server in the same SSH refresh. Keep the section markers and collection switches when customizing. Leave empty to restore the default command.", "선택한 서버의 CPU·RAM/Swap·디스크 공간·네트워크를 같은 SSH 새로고침에서 수집합니다. 수정할 때 영역 구분자와 항목별 수집 조건을 유지하세요. 비워 두면 기본 명령으로 돌아갑니다.", "在同一次 SSH 刷新中采集选中服务器的 CPU、内存、交换空间、磁盘空间和网络数据。自定义命令时请保留各段标记和采集开关。留空可恢复默认命令。"))
             }
         }
         .formStyle(.grouped)
@@ -529,12 +529,23 @@ struct SettingsView: View {
                     .disabled(!draft.collectsHostInfo)
                 Toggle(t("Memory (RAM / Swap)", "메모리 (RAM / Swap)", "内存与交换空间"), isOn: $draft.collectsHostMemory)
                     .disabled(!draft.collectsHostInfo)
+                Toggle(t("Disk space", "디스크 공간", "磁盘空间"), isOn: $draft.collectsHostDisk)
+                    .disabled(!draft.collectsHostInfo)
+                Toggle(isOn: $draft.highlightsMyDisks) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(t("Highlight my disks", "내 디스크 강조", "突出显示我的磁盘"))
+                        Text(t("Mark disks whose mount point is owned by the SSH user or that contain the user's home directory in green.", "마운트 지점이 SSH 사용자 소유이거나 사용자의 홈 디렉터리를 포함하는 디스크를 초록색으로 표시합니다.", "以绿色标记挂载点归当前 SSH 用户所有、或包含该用户主目录的磁盘。"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .disabled(!draft.collectsHostInfo || !draft.collectsHostDisk)
                 Toggle(t("Network", "네트워크", "网络"), isOn: $draft.showsNetworkUsage)
                     .disabled(!draft.collectsHostInfo)
             } header: {
                 Text(t("Host Information", "호스트 정보", "主机信息"))
             } footer: {
-                Text(t("Disabled items are not collected. Collapsing a server's host information in the popover only hides it; collection continues.", "끈 항목은 수집하지 않습니다. 팝오버에서 호스트 정보를 접으면 화면에서만 숨겨지고 수집은 계속됩니다.", "关闭的项目将停止采集。在弹出面板中折叠服务器的主机信息后，采集仍会继续。"))
+                Text(t("Disabled items are not collected. Collapsing a server's host information in the popover only hides it; collection continues. Disk ownership uses the SSH user's mount-point ownership or home directory location.", "끈 항목은 수집하지 않습니다. 팝오버에서 호스트 정보를 접으면 화면에서만 숨겨지고 수집은 계속됩니다. 디스크 소유 여부는 SSH 사용자의 마운트 지점 소유권 또는 홈 디렉터리 위치로 판단합니다.", "关闭的项目将停止采集。在弹出面板中折叠服务器的主机信息后，采集仍会继续。磁盘归属根据当前 SSH 用户的挂载点所有权或主目录所在位置判断。"))
             }
 
             Section {

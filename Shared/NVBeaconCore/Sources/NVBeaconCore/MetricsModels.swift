@@ -82,6 +82,63 @@ public struct GPUReading: Identifiable, Equatable, Sendable {
     }
 }
 
+public struct DiskReading: Identifiable, Equatable, Sendable {
+    public let device: String
+    public let fileSystemType: String
+    public let mountPoint: String
+    public let totalKiB: Int
+    public let usedKiB: Int
+    public let availableKiB: Int
+    public let owner: String?
+    public let ownerUID: Int?
+    public let containsHomeDirectory: Bool
+
+    public init(
+        device: String,
+        fileSystemType: String,
+        mountPoint: String,
+        totalKiB: Int,
+        usedKiB: Int,
+        availableKiB: Int,
+        owner: String? = nil,
+        ownerUID: Int? = nil,
+        containsHomeDirectory: Bool = false
+    ) {
+        self.device = device
+        self.fileSystemType = fileSystemType
+        self.mountPoint = mountPoint
+        self.totalKiB = totalKiB
+        self.usedKiB = usedKiB
+        self.availableKiB = availableKiB
+        self.owner = owner
+        self.ownerUID = ownerUID
+        self.containsHomeDirectory = containsHomeDirectory
+    }
+
+    public var id: String { "\(mountPoint)|\(device)" }
+
+    public var usageRatio: Double {
+        guard totalKiB > 0 else { return 0 }
+        return min(max(Double(usedKiB) / Double(totalKiB), 0), 1)
+    }
+
+    public var usagePercent: Int {
+        Int((usageRatio * 100).rounded())
+    }
+
+    public var capacitySummary: String {
+        "\(Self.capacityText(kibibytes: usedKiB)) / \(Self.capacityText(kibibytes: totalKiB))"
+    }
+
+    public static func capacityText(kibibytes: Int) -> String {
+        let gibibytes = Double(kibibytes) / 1_048_576
+        if gibibytes >= 1024 {
+            return String(format: "%.1f TiB", locale: Locale(identifier: "en_US_POSIX"), gibibytes / 1024)
+        }
+        return String(format: "%.1f GiB", locale: Locale(identifier: "en_US_POSIX"), gibibytes)
+    }
+}
+
 public struct HostMemoryReading: Equatable, Sendable {
     public let totalKiB: Int
     public let availableKiB: Int
@@ -129,7 +186,8 @@ public struct GPUSnapshot: Equatable, Sendable {
     public let takenAt: Date
     public let gpus: [GPUReading]
     public init(takenAt: Date, gpus: [GPUReading], hostMemory: HostMemoryReading? = nil,
-                hostCPU: Int? = nil, networkSample: NetworkSample? = nil, hostCPUSample: HostCPUSample? = nil, sshUserID: Int? = nil) {
+                hostCPU: Int? = nil, networkSample: NetworkSample? = nil, hostCPUSample: HostCPUSample? = nil, sshUserID: Int? = nil,
+                disks: [DiskReading] = []) {
         self.takenAt = takenAt
         self.gpus = gpus
         self.hostMemory = hostMemory
@@ -137,6 +195,7 @@ public struct GPUSnapshot: Equatable, Sendable {
         self.networkSample = networkSample
         self.hostCPUSample = hostCPUSample
         self.sshUserID = sshUserID
+        self.disks = disks
     }
 
     public var sshUserID: Int? = nil
@@ -144,6 +203,7 @@ public struct GPUSnapshot: Equatable, Sendable {
     public var hostCPU: Int? = nil
     public var networkSample: NetworkSample? = nil
     public var hostCPUSample: HostCPUSample? = nil
+    public var disks: [DiskReading] = []
 
     public var averageUtilization: Int {
         guard !gpus.isEmpty else { return 0 }
@@ -190,7 +250,7 @@ public struct GPUSnapshot: Equatable, Sendable {
             )
         }
 
-        return GPUSnapshot(takenAt: takenAt, gpus: mergedGPUs, hostMemory: hostMemory, hostCPU: hostCPU, networkSample: networkSample, hostCPUSample: hostCPUSample, sshUserID: sshUserID)
+        return GPUSnapshot(takenAt: takenAt, gpus: mergedGPUs, hostMemory: hostMemory, hostCPU: hostCPU, networkSample: networkSample, hostCPUSample: hostCPUSample, sshUserID: sshUserID, disks: disks)
     }
 
     public func applyingResolvedProcessMetadata(_ processes: [GPUProcessReading]) -> GPUSnapshot {
@@ -218,7 +278,7 @@ public struct GPUSnapshot: Equatable, Sendable {
             )
         }
 
-        return GPUSnapshot(takenAt: takenAt, gpus: updatedGPUs, hostMemory: hostMemory, hostCPU: hostCPU, networkSample: networkSample, hostCPUSample: hostCPUSample, sshUserID: sshUserID)
+        return GPUSnapshot(takenAt: takenAt, gpus: updatedGPUs, hostMemory: hostMemory, hostCPU: hostCPU, networkSample: networkSample, hostCPUSample: hostCPUSample, sshUserID: sshUserID, disks: disks)
     }
 }
 

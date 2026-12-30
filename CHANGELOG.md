@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.0 - 2026-12-30
+
+- Fixed GPU utilization and VRAM percentages wrapping onto two lines at 100%; they now stay on one line in compact GPU rows.
+- Added disk space monitoring to host information: mounted filesystem usage and capacity bars with the same ownership model as GPUs. Disks owned by the SSH user or containing the user's home directory are marked in green, and collection/highlighting can be configured in Settings → Monitoring → Host Information.
+
 ## 1.1.0 - 2026-12-29
 
 - Added in-app updates for GPU Lantern: automatic or manual checks against official GitHub Releases, an update prompt when a newer version is available, in-app download with progress, SHA-256 verification against `SHA256SUMS.txt`, bundle validation, installation with automatic relaunch, and clear failure prompts with retry or manual-download guidance.

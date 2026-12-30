@@ -34,6 +34,7 @@ struct PollingConfiguration: Equatable, Sendable {
 
     let interval: Int
     let highlightsMyProcesses: Bool
+    let highlightsMyDisks: Bool
     let hostMetrics: HostMetricsOptions
     let servers: [Server]
 
@@ -41,6 +42,7 @@ struct PollingConfiguration: Equatable, Sendable {
         let hostMetrics = settings.hostMetricsOptions
         interval = settings.pollIntervalSeconds
         highlightsMyProcesses = settings.highlightsMyProcesses
+        highlightsMyDisks = settings.highlightsMyDisks
         self.hostMetrics = hostMetrics
         servers = settings.pollableServers.map { Server($0, hostMetrics: hostMetrics) }.sorted { $0.id < $1.id }
     }

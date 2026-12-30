@@ -3,6 +3,7 @@ import NVBeaconCore
 
 typealias BusyDetectionMode = NVBeaconCore.BusyDetectionMode
 typealias GPUReading = NVBeaconCore.GPUReading
+typealias DiskReading = NVBeaconCore.DiskReading
 typealias HostMemoryReading = NVBeaconCore.HostMemoryReading
 typealias HostMetricsOptions = NVBeaconCore.HostMetricsOptions
 typealias HostCPUSample = NVBeaconCore.HostCPUSample
