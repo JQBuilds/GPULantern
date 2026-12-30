@@ -545,7 +545,7 @@ struct SettingsView: View {
             } header: {
                 Text(t("Host Information", "호스트 정보", "主机信息"))
             } footer: {
-                Text(t("Disabled items are not collected. Collapsing a server's host information in the popover only hides CPU, memory and network; disks stay visible below it. Disk ownership uses the SSH user's mount-point ownership or home directory location.", "끈 항목은 수집하지 않습니다. 팝오버에서 호스트 정보를 접으면 CPU·메모리·네트워크만 숨겨지고 디스크는 아래에 계속 표시됩니다. 디스크 소유 여부는 SSH 사용자의 마운트 지점 소유권 또는 홈 디렉터리 위치로 판단합니다.", "关闭的项目将停止采集。在弹出面板中折叠主机信息只会隐藏 CPU、内存和网络，磁盘仍显示在其下方。磁盘归属根据当前 SSH 用户的挂载点所有权或主目录所在位置判断。"))
+                Text(t("Disabled items are not collected. Collapsing a server's host information in the popover only hides CPU, memory and network; disks stay visible below it, with disks not owned by the SSH user grouped into a collapsible Other disks section. Disk ownership uses the SSH user's mount-point ownership or home directory location.", "끈 항목은 수집하지 않습니다. 팝오버에서 호스트 정보를 접으면 CPU·메모리·네트워크만 숨겨지고 디스크는 아래에 계속 표시됩니다. SSH 사용자 소유가 아닌 디스크는 접을 수 있는 '기타 디스크' 영역에 모입니다. 디스크 소유 여부는 SSH 사용자의 마운트 지점 소유권 또는 홈 디렉터리 위치로 판단합니다.", "关闭的项目将停止采集。在弹出面板中折叠主机信息只会隐藏 CPU、内存和网络，磁盘仍显示在其下方；不属于当前 SSH 用户的磁盘会归入可折叠的“其他磁盘”分组。磁盘归属根据当前 SSH 用户的挂载点所有权或主目录所在位置判断。"))
             }
 
             Section {

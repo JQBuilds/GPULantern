@@ -49,6 +49,34 @@ import Testing
     #expect(!store.isCurrentUserDisk(rootOwnedHomeDisk, on: "synth-alpha"))
 }
 
+@Test @MainActor func otherDisksExpansionPersistsPerServerAndClearsWhenServerRemoved() throws {
+    let suite = "com.jqbuilds.GPULantern.disks.expand.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let servers = [
+        ServerConfig(id: "one", name: "One", sshTarget: "one.example.invalid", isEnabled: false),
+        ServerConfig(id: "two", name: "Two", sshTarget: "two.example.invalid", isEnabled: false),
+    ]
+    let settings = AppSettings(servers: servers).normalized()
+    defaults.set(try JSONEncoder().encode(settings), forKey: NVBeaconStore.settingsDefaultsKey)
+    let store = NVBeaconStore(userDefaults: defaults)
+    #expect(!store.isOtherDisksExpanded(for: "one"))
+    #expect(!store.isOtherDisksExpanded(for: "two"))
+
+    store.setOtherDisksExpanded(true, for: "one")
+    #expect(store.isOtherDisksExpanded(for: "one"))
+    #expect(!store.isOtherDisksExpanded(for: "two"))
+    let relaunched = NVBeaconStore(userDefaults: defaults)
+    #expect(relaunched.isOtherDisksExpanded(for: "one"))
+    #expect(!relaunched.isOtherDisksExpanded(for: "two"))
+
+    var edited = relaunched.settings
+    edited.servers.removeAll { $0.id == "one" }
+    relaunched.applySettings(edited)
+    #expect(defaults.stringArray(forKey: NVBeaconStore.expandedOtherDisksDefaultsKey) == [])
+    #expect(!relaunched.isOtherDisksExpanded(for: "one"))
+}
+
 @Test func diskSettingsDefaultOnAndParticipateInPollingConfiguration() throws {
     let legacy = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
     #expect(legacy.collectsHostDisk)

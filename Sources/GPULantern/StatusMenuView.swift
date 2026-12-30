@@ -472,6 +472,10 @@ struct StatusMenuView: View {
                             isCurrentUserDisk: { disk in
                                 store.isCurrentUserDisk(disk, on: state.id)
                             },
+                            isOtherExpanded: Binding(
+                                get: { store.isOtherDisksExpanded(for: state.id) },
+                                set: { store.setOtherDisksExpanded($0, for: state.id) }
+                            ),
                             language: language
                         )
                     }
@@ -1093,13 +1097,23 @@ private struct CompactDiskSection: View {
     let disks: [DiskReading]
     let isCompact: Bool
     let isCurrentUserDisk: (DiskReading) -> Bool
+    @Binding var isOtherExpanded: Bool
     let language: AppInterfaceLanguage
 
     private func t(_ english: String, _ korean: String, _ simplifiedChinese: String) -> String {
         language.text(english, korean, simplifiedChinese)
     }
 
+    private var divider: some View {
+        Rectangle()
+            .fill(Color.primary.opacity(0.09))
+            .frame(height: 0.5)
+            .padding(.leading, 26)
+    }
+
     var body: some View {
+        let mineDisks = disks.filter { isCurrentUserDisk($0) }
+        let otherDisks = disks.filter { !isCurrentUserDisk($0) }
         if disks.isEmpty {
             Text(t("Disk: Unavailable", "디스크: 확인 불가", "磁盘数据不可用"))
                 .font(.system(size: 12))
@@ -1107,19 +1121,63 @@ private struct CompactDiskSection: View {
                 .padding(.vertical, 3)
         } else {
             VStack(spacing: 0) {
-                ForEach(Array(disks.enumerated()), id: \.element.id) { idx, disk in
-                    if idx > 0 {
-                        Rectangle()
-                            .fill(Color.primary.opacity(0.09))
-                            .frame(height: 0.5)
-                            .padding(.leading, 26)
-                    }
+                ForEach(Array(mineDisks.enumerated()), id: \.element.id) { idx, disk in
+                    if idx > 0 { divider }
                     CompactDiskRow(
                         disk: disk,
                         isCompact: isCompact,
-                        isMine: isCurrentUserDisk(disk),
+                        isMine: true,
                         language: language
                     )
+                }
+
+                if !otherDisks.isEmpty {
+                    if !mineDisks.isEmpty { divider }
+                    Button {
+                        isOtherExpanded.toggle()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                                .rotationEffect(.degrees(isOtherExpanded ? 90 : 0))
+                                .frame(width: 22, height: 26)
+                            Text(t("Other disks", "기타 디스크", "其他磁盘"))
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundStyle(.secondary)
+                            Text("\(otherDisks.count)")
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 1)
+                                .background(Color.primary.opacity(0.08), in: Capsule())
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 2)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(isOtherExpanded
+                          ? t("Collapse other disks", "기타 디스크 접기", "折叠其他磁盘")
+                          : t("Expand other disks", "기타 디스크 펼치기", "展开其他磁盘"))
+                    .accessibilityLabel(t("Other disks", "기타 디스크", "其他磁盘"))
+                    .accessibilityValue(isOtherExpanded
+                                        ? t("Expanded", "펼침", "已展开")
+                                        : t("Collapsed", "접힘", "已收起"))
+
+                    if isOtherExpanded {
+                        ForEach(Array(otherDisks.enumerated()), id: \.element.id) { _, disk in
+                            divider
+                            CompactDiskRow(
+                                disk: disk,
+                                isCompact: isCompact,
+                                isMine: false,
+                                language: language
+                            )
+                        }
+                    }
                 }
             }
         }

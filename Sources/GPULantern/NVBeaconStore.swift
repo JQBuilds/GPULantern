@@ -70,6 +70,7 @@ final class NVBeaconStore: ObservableObject {
     @Published private(set) var detectedSSHUsername: String?
     @Published private(set) var collapsedHostServerIDs = Set<String>()
     @Published private(set) var collapsedServerIDs = Set<String>()
+    @Published private(set) var expandedOtherDiskServerIDs = Set<String>()
     @Published var selectedGPUDetail: SelectedGPUDetail?
     /// Completed minutes only, so observers update at most once a minute per server.
     @Published private(set) var gpuHistory = [String: [GPUHistorySample]]()
@@ -89,6 +90,7 @@ final class NVBeaconStore: ObservableObject {
     nonisolated static let notificationHistoryDefaultsKey = "gpulantern.notification_history"
     nonisolated static let collapsedHostSectionsDefaultsKey = "gpulantern.collapsed_host_sections"
     nonisolated static let collapsedServersDefaultsKey = "gpulantern.collapsed_servers"
+    nonisolated static let expandedOtherDisksDefaultsKey = "gpulantern.expanded_other_disks"
     nonisolated static let passwordStoredHintDefaultsKey = "gpulantern.password_saved_hint"
     nonisolated static let passwordStoredHintDefaultsPrefix = "gpulantern.password_saved_hint."
     nonisolated static let passwordAuthWarningAcknowledgedDefaultsKey = "gpulantern.password_auth_warning_acknowledged"
@@ -98,6 +100,7 @@ final class NVBeaconStore: ObservableObject {
     private let notificationHistoryKey = NVBeaconStore.notificationHistoryDefaultsKey
     private let collapsedHostSectionsKey = NVBeaconStore.collapsedHostSectionsDefaultsKey
     private let collapsedServersKey = NVBeaconStore.collapsedServersDefaultsKey
+    private let expandedOtherDisksKey = NVBeaconStore.expandedOtherDisksDefaultsKey
     private let passwordStoredHintKey = NVBeaconStore.passwordStoredHintDefaultsKey
     private let passwordStoredHintPrefix = NVBeaconStore.passwordStoredHintDefaultsPrefix
     private let passwordAuthWarningAcknowledgedKey = NVBeaconStore.passwordAuthWarningAcknowledgedDefaultsKey
@@ -150,6 +153,8 @@ final class NVBeaconStore: ObservableObject {
         self.collapsedHostServerIDs = isOfflineDemo ? [] : Set(userDefaults.stringArray(forKey: collapsedHostSectionsKey) ?? [])
             .intersection(Set(initialServerStates.map(\.id)))
         self.collapsedServerIDs = isOfflineDemo ? [] : Set(userDefaults.stringArray(forKey: collapsedServersKey) ?? [])
+            .intersection(Set(initialServerStates.map(\.id)))
+        self.expandedOtherDiskServerIDs = isOfflineDemo ? [] : Set(userDefaults.stringArray(forKey: expandedOtherDisksKey) ?? [])
             .intersection(Set(initialServerStates.map(\.id)))
         self.lastErrorMessage = isOfflineDemo
             ? nil
@@ -380,8 +385,10 @@ final class NVBeaconStore: ObservableObject {
         if serversChanged {
             collapsedHostServerIDs.formIntersection(currentServerIDs)
             collapsedServerIDs.formIntersection(currentServerIDs)
+            expandedOtherDiskServerIDs.formIntersection(currentServerIDs)
             userDefaults.set(collapsedHostServerIDs.sorted(), forKey: collapsedHostSectionsKey)
             userDefaults.set(collapsedServerIDs.sorted(), forKey: collapsedServersKey)
+            userDefaults.set(expandedOtherDiskServerIDs.sorted(), forKey: expandedOtherDisksKey)
             reconcileWatchesWithCurrentServers()
         }
         persistSettings()
@@ -403,6 +410,22 @@ final class NVBeaconStore: ObservableObject {
             collapsedHostServerIDs.insert(serverID)
         }
         userDefaults.set(collapsedHostServerIDs.sorted(), forKey: collapsedHostSectionsKey)
+    }
+
+    /// Disks not owned by the current SSH user start collapsed; owned disks are
+    /// always shown in full.
+    func isOtherDisksExpanded(for serverID: String) -> Bool {
+        expandedOtherDiskServerIDs.contains(serverID)
+    }
+
+    func setOtherDisksExpanded(_ isExpanded: Bool, for serverID: String) {
+        guard serverStates.contains(where: { $0.id == serverID }) else { return }
+        if isExpanded {
+            expandedOtherDiskServerIDs.insert(serverID)
+        } else {
+            expandedOtherDiskServerIDs.remove(serverID)
+        }
+        userDefaults.set(expandedOtherDiskServerIDs.sorted(), forKey: expandedOtherDisksKey)
     }
 
     func isServerExpanded(for serverID: String) -> Bool {
@@ -553,6 +576,7 @@ final class NVBeaconStore: ObservableObject {
         cpuSamples = [:]
         collapsedHostServerIDs = []
         collapsedServerIDs = []
+        expandedOtherDiskServerIDs = []
         passwordSessionState = .notRequired
         snapshot = nil
         watchedProcesses = []
@@ -565,6 +589,7 @@ final class NVBeaconStore: ObservableObject {
         userDefaults.removeObject(forKey: notificationHistoryKey)
         userDefaults.removeObject(forKey: collapsedHostSectionsKey)
         userDefaults.removeObject(forKey: collapsedServersKey)
+        userDefaults.removeObject(forKey: expandedOtherDisksKey)
         userDefaults.removeObject(forKey: passwordStoredHintKey)
         lastErrorMessage = t("Enter an SSH target to start polling.", "SSH target를 입력하면 polling을 시작합니다.", "请输入 SSH 目标以开始监控。")
         noticeMessage = nil

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.3 - 2026-12-30
+
+- Grouped disks that do not belong to the SSH user into a collapsible "Other disks" section; owned disks stay always visible in full, and the other-disks expansion state is remembered per server.
+
 ## 1.2.2 - 2026-12-30
 
 - Moved disk space monitoring out of the collapsible host information section into always-visible disk rows below it, each showing available space prominently (for example `可用 0.4 TiB`), used/total capacity, usage percentage, and device/filesystem details.
