@@ -461,6 +461,14 @@ struct StatusMenuView: View {
                                 get: { store.isHostInfoExpanded(for: state.id) },
                                 set: { store.setHostInfoExpanded($0, for: state.id) }
                             ),
+                            language: language
+                        )
+                    }
+
+                    if store.settings.hostMetricsOptions.disk {
+                        CompactDiskSection(
+                            disks: snapshot.disks,
+                            isCompact: store.settings.compactMetricsMode,
                             isCurrentUserDisk: { disk in
                                 store.isCurrentUserDisk(disk, on: state.id)
                             },
@@ -973,9 +981,6 @@ private struct DetailProgressBar: View {
     let valueText: String
     let ratio: Double
     let tint: Color
-    var badge: String? = nil
-    var titleColor: Color = .secondary
-    var subtitle: String? = nil
 
     private var clamped: Double {
         min(max(ratio, 0), 1)
@@ -984,19 +989,9 @@ private struct DetailProgressBar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                if let badge {
-                    Text(badge)
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(.green)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 1)
-                        .background(Color.green.opacity(0.14), in: Capsule())
-                }
                 Text(title)
                     .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(titleColor)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                    .foregroundStyle(.secondary)
                 Spacer(minLength: 6)
                 Text(valueText)
                     .font(.system(size: 13, weight: .semibold))
@@ -1016,13 +1011,6 @@ private struct DetailProgressBar: View {
                 }
             }
             .frame(height: 6.5)
-            if let subtitle {
-                Text(subtitle)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
         }
     }
 }
@@ -1099,6 +1087,146 @@ private struct DetailProcessRow: View {
     }
 }
 
+// MARK: - Always-Visible Disk Space Rows
+
+private struct CompactDiskSection: View {
+    let disks: [DiskReading]
+    let isCompact: Bool
+    let isCurrentUserDisk: (DiskReading) -> Bool
+    let language: AppInterfaceLanguage
+
+    private func t(_ english: String, _ korean: String, _ simplifiedChinese: String) -> String {
+        language.text(english, korean, simplifiedChinese)
+    }
+
+    var body: some View {
+        if disks.isEmpty {
+            Text(t("Disk: Unavailable", "디스크: 확인 불가", "磁盘数据不可用"))
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .padding(.vertical, 3)
+        } else {
+            VStack(spacing: 0) {
+                ForEach(Array(disks.enumerated()), id: \.element.id) { idx, disk in
+                    if idx > 0 {
+                        Rectangle()
+                            .fill(Color.primary.opacity(0.09))
+                            .frame(height: 0.5)
+                            .padding(.leading, 26)
+                    }
+                    CompactDiskRow(
+                        disk: disk,
+                        isCompact: isCompact,
+                        isMine: isCurrentUserDisk(disk),
+                        language: language
+                    )
+                }
+            }
+        }
+    }
+}
+
+private struct CompactDiskRow: View {
+    let disk: DiskReading
+    let isCompact: Bool
+    let isMine: Bool
+    let language: AppInterfaceLanguage
+
+    private func t(_ english: String, _ korean: String, _ simplifiedChinese: String) -> String {
+        language.text(english, korean, simplifiedChinese)
+    }
+
+    private var availableText: String {
+        t(
+            "\(disk.availableSummary) free",
+            "\(disk.availableSummary) 사용 가능",
+            "可用 \(disk.availableSummary)"
+        )
+    }
+
+    private var availableTint: Color {
+        let availableRatio = disk.totalKiB > 0 ? Double(disk.availableKiB) / Double(disk.totalKiB) : 0
+        if availableRatio <= 0.05 { return .red }
+        if availableRatio <= 0.15 { return .orange }
+        return .primary
+    }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 6) {
+            Image(systemName: "internaldrive")
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(isMine ? Color.green : Color.secondary)
+                .frame(width: 22, height: 26)
+
+            VStack(alignment: .leading, spacing: isCompact ? 4 : 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    if isMine {
+                        Text(t("Mine", "내 디스크", "我的"))
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(.green)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(Color.green.opacity(0.14), in: Capsule())
+                    }
+
+                    Text(disk.mountPoint)
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(isMine ? Color.green : Color.primary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .layoutPriority(1)
+
+                    Spacer(minLength: 4)
+
+                    Text(availableText)
+                        .font(.system(size: 13, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(availableTint)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+
+                    Text("\(disk.usagePercent)%")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(memoryTint(ratio: disk.usageRatio))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+
+                QuickMeterBar(ratio: disk.usageRatio, tint: memoryTint(ratio: disk.usageRatio))
+
+                HStack(spacing: 4) {
+                    Text(t(
+                        "Used \(disk.usedSummary) / \(disk.totalSummary)",
+                        "사용 \(disk.usedSummary) / \(disk.totalSummary)",
+                        "已用 \(disk.usedSummary) / \(disk.totalSummary)"
+                    ))
+                    .font(.system(size: 12))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+
+                    Text("·")
+                        .foregroundStyle(.tertiary)
+
+                    Text("\(disk.device) · \(disk.fileSystemType)")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+
+                    Spacer(minLength: 0)
+                }
+            }
+            .padding(.vertical, isCompact ? 6 : 7)
+            .padding(.horizontal, 4)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(disk.mountPoint), \(disk.usagePercent)% used, \(availableText)")
+    }
+}
+
 // MARK: - Compact Host Information Row (No Thick Card)
 
 private struct CompactHostInfoRow: View {
@@ -1106,7 +1234,6 @@ private struct CompactHostInfoRow: View {
     let networkUsage: NetworkUsage?
     let options: HostMetricsOptions
     @Binding var isExpanded: Bool
-    let isCurrentUserDisk: (DiskReading) -> Bool
     let language: AppInterfaceLanguage
 
     private func t(_ english: String, _ korean: String, _ simplifiedChinese: String) -> String {
@@ -1120,9 +1247,6 @@ private struct CompactHostInfoRow: View {
         }
         if options.memory, let memory = snapshot.hostMemory {
             parts.append("\(t("RAM", "RAM", "内存")) \(memory.usagePercent)%")
-        }
-        if options.disk, let disk = snapshot.disks.max(by: { $0.usageRatio < $1.usageRatio }) {
-            parts.append("\(t("Disk", "디스크", "磁盘")) \(disk.usagePercent)%")
         }
         if options.network, let networkUsage {
             parts.append("↓\(NetworkUsageFormatter.rateText(networkUsage.receivedBytesPerSecond))")
@@ -1190,29 +1314,6 @@ private struct CompactHostInfoRow: View {
                             Text(t("RAM: Unavailable", "RAM: 확인 불가", "内存数据不可用"))
                                 .font(.system(size: 12))
                                 .foregroundStyle(.secondary)
-                        }
-                    }
-
-                    if options.disk {
-                        if snapshot.disks.isEmpty {
-                            Text(t("Disk: Unavailable", "디스크: 확인 불가", "磁盘数据不可用"))
-                                .font(.system(size: 12))
-                                .foregroundStyle(.secondary)
-                        } else {
-                            VStack(alignment: .leading, spacing: 8) {
-                                ForEach(snapshot.disks) { disk in
-                                    let isMine = isCurrentUserDisk(disk)
-                                    DetailProgressBar(
-                                        title: disk.mountPoint,
-                                        valueText: "\(disk.usagePercent)% · \(disk.capacitySummary)",
-                                        ratio: disk.usageRatio,
-                                        tint: memoryTint(ratio: disk.usageRatio),
-                                        badge: isMine ? t("Mine", "내 디스크", "我的") : nil,
-                                        titleColor: isMine ? .green : .secondary,
-                                        subtitle: "\(disk.device) · \(disk.fileSystemType)"
-                                    )
-                                }
-                            }
                         }
                     }
 

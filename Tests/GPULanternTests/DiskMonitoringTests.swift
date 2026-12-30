@@ -19,8 +19,13 @@ import Testing
     #expect(!store.isCurrentUserDisk(system, on: "synth-alpha"))
     #expect(mine.usagePercent == 70)
     #expect(mine.capacitySummary.contains("TiB"))
+    #expect(mine.availableSummary == "1.1 TiB")
+    #expect(mine.usedSummary == "2.5 TiB")
     #expect(DiskReading.capacityText(kibibytes: 1_048_576) == "1.0 GiB")
     #expect(DiskReading.capacityText(kibibytes: 1_073_741_824) == "1.0 TiB")
+    #expect(DiskReading.capacityText(kibibytes: 524_288) == "512.0 MiB")
+    #expect(DiskReading.capacityText(kibibytes: 1024) == "1.0 MiB")
+    #expect(DiskReading.capacityText(kibibytes: 0) == "0 MiB")
 
     // A disk containing the SSH user's home directory is marked even if its
     // mount point directory itself is root-owned.

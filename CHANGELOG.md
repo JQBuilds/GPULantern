@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Moved disk space monitoring out of the collapsible host information section into always-visible disk rows below it, each showing available space prominently (for example `可用 0.4 TiB`), used/total capacity, usage percentage, and device/filesystem details.
+- Improved capacity formatting for small filesystems with MiB/GiB/TiB units, so EFI or boot partitions show meaningful used and available values.
+
 ## 1.2.1 - 2026-12-30
 
 - Fixed in-app update getting stuck at "Installing…" after download: the app now flushes history before asking AppKit to quit, avoiding a main-actor deadlock in the `.terminateLater` path, and the install helper removes its staged app bundle if the app does not exit in time.

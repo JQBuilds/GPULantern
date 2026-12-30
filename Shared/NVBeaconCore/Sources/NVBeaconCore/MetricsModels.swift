@@ -126,16 +126,24 @@ public struct DiskReading: Identifiable, Equatable, Sendable {
         Int((usageRatio * 100).rounded())
     }
 
+    public var usedSummary: String { Self.capacityText(kibibytes: usedKiB) }
+    public var availableSummary: String { Self.capacityText(kibibytes: availableKiB) }
+    public var totalSummary: String { Self.capacityText(kibibytes: totalKiB) }
+
     public var capacitySummary: String {
-        "\(Self.capacityText(kibibytes: usedKiB)) / \(Self.capacityText(kibibytes: totalKiB))"
+        "\(usedSummary) / \(totalSummary)"
     }
 
     public static func capacityText(kibibytes: Int) -> String {
-        let gibibytes = Double(kibibytes) / 1_048_576
-        if gibibytes >= 1024 {
-            return String(format: "%.1f TiB", locale: Locale(identifier: "en_US_POSIX"), gibibytes / 1024)
+        guard kibibytes > 0 else { return "0 MiB" }
+        let mebibytes = Double(kibibytes) / 1024
+        if mebibytes >= 1024 * 1024 {
+            return String(format: "%.1f TiB", locale: Locale(identifier: "en_US_POSIX"), mebibytes / 1_048_576)
         }
-        return String(format: "%.1f GiB", locale: Locale(identifier: "en_US_POSIX"), gibibytes)
+        if mebibytes >= 1024 {
+            return String(format: "%.1f GiB", locale: Locale(identifier: "en_US_POSIX"), mebibytes / 1024)
+        }
+        return String(format: "%.1f MiB", locale: Locale(identifier: "en_US_POSIX"), mebibytes)
     }
 }
 
